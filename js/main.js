@@ -19,7 +19,7 @@ async function boot() {
     progress(.8); const surfer = await loadSurfer(R.gl, 'assets/surfer.json'), spray = createSpray(R.gl, R), trail = createTrail(R.gl); R.trail = trail; R.shade = surfer.shade; let camVel = [0, 0, 0];
     R.extra.before.push(() => surfer.drawShade()); R.extra.opaque.push(u => surfer.draw(u)); R.extra.blend.push(u => spray.draw(u, camVel));
     game = createGame({ surfer, spray, trail, renderer: R, audio, on: hud }); game.vel = v => { camVel = v; }; resize(); progress(1); screen_('title'); showBest(); window.jeu = { game, R, spray, surfer, trail, frame, resize, tick, hud };
-    if (!new URLSearchParams(location.search).has('arret')) raf = requestAnimationFrame(loop); document.dispatchEvent(new Event('pret'));
+    if (!new URLSearchParams(location.search).has('arret')) raf = requestAnimationFrame(loop); performance.mark?.('pret'); document.dispatchEvent(new Event('pret'));
   } catch (e) { console.error(e); fail("Le jeu n'a pas pu se charger. Recharge la page pour réessayer."); }
 }
 function fail(t) { $('loadText').textContent = t; $('bar').parentElement.hidden = true; }
@@ -27,7 +27,7 @@ function fail(t) { $('loadText').textContent = t; $('bar').parentElement.hidden 
 // ---- size of the picture: as sharp as the phone can draw smoothly
 function resize() {
   const w = Math.max(innerWidth, 1), h = Math.max(innerHeight, 1), dpr = Math.min(devicePixelRatio || 1, 3), most = 1.55e6, k = Math.max(Math.min(dpr, Math.sqrt(most / (w * h))) * scale, 240 / Math.min(w, h)), W = Math.round(w * k / 2) * 2, H = Math.round(h * k / 2) * 2;
-  if (!R) return; if (R.size[0] !== W || R.size[1] !== H) R.resize(W, H, 4); if (game) game.portrait = h > w * 1.05; root.classList.toggle('portrait', h > w);
+  if (!R) return; if (R.size[0] !== W || R.size[1] !== H) R.resize(W, H); if (game) game.portrait = h > w * 1.05; root.classList.toggle('portrait', h > w);
 }
 let slow = 0, fast = 0, warm = 0, acc = 0, cnt = 0, was = null, held = false;
 function adapt(ms) {

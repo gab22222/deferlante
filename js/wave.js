@@ -127,8 +127,10 @@ export function at(x, r, out = {}) {
 export const CREST_GLSL = `
 float crestY(float b){ return mix(7.34,9.3,smoothstep(0.,.35,b))+.45*smoothstep(.35,.62,b)-.2*smoothstep(.82,1.,b)-3.4*smoothstep(1.,1.3,b)-2.5*smoothstep(1.3,1.7,b); }
 float crestZ(float b){ return -.9+.6*smoothstep(0.,.35,b)+2.2*smoothstep(.35,.62,b)+.4*smoothstep(.62,1.,b)-.3*smoothstep(1.,1.3,b)+3.*smoothstep(1.3,1.7,b); }
-float sunSeen(vec3 p){ vec3 L=vec3(uSun.x,uSun.y*1.55,uSun.z); float zc=bendAt(p.x)+crestZ(stageAt(p.x)); float t=max(0.,(p.z-zc)/-L.z); float x=p.x+L.x*t; float b=stageAt(x); zc=bendAt(x)+crestZ(b); if(p.z<zc-.4) return 1.-smoothstep(.5,.7,b)*smoothstep(.9,1.6,crestY(b)*sizeAt(x)-p.y)*smoothstep(-2.4,-1.3,p.z-bendAt(x)); t=max(0.,(p.z-zc)/-L.z); x=p.x+L.x*t; b=stageAt(x);
-  float d=p.y+L.y*t-crestY(b)*sizeAt(x); return smoothstep(-.35-.03*t,.35+.05*t,d); }
+vec2 sunGap(vec3 p){ vec3 L=vec3(uSun.x,uSun.y*1.55,uSun.z); float zc=bendAt(p.x)+crestZ(stageAt(p.x)); float t=max(0.,(p.z-zc)/-L.z); float x=p.x+L.x*t; float b=stageAt(x); zc=bendAt(x)+crestZ(b); if(p.z<zc-.4) return vec2(6.-12.*smoothstep(.5,.7,b)*smoothstep(.9,1.6,crestY(b)*sizeAt(x)-p.y)*smoothstep(-2.4,-1.3,p.z-bendAt(x)),0.); t=max(0.,(p.z-zc)/-L.z); x=p.x+L.x*t; b=stageAt(x);
+  return vec2(p.y+L.y*t-crestY(b)*sizeAt(x),t); }      // how far above the crest the sun's ray passes, and from how far
+float sunEdge(vec2 g){ return smoothstep(-.35-.03*g.y,.35+.05*g.y,g.x); }
+float sunSeen(vec3 p){ return sunEdge(sunGap(p)); }
 `;
 const cy = b => 7.34 + 1.96 * ss(0, .35, b) + .45 * ss(.35, .62, b) - .2 * ss(.82, 1, b) - 3.4 * ss(1, 1.3, b) - 2.5 * ss(1.3, 1.7, b);
 const cz = b => -.9 + .6 * ss(0, .35, b) + 2.2 * ss(.35, .62, b) + .4 * ss(.62, 1, b) - .3 * ss(1, 1.3, b) + 3 * ss(1.3, 1.7, b);

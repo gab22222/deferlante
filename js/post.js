@@ -9,9 +9,13 @@ export function createPost(gl) {
   const down = program(gl, FULL_VS, `in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; uniform float uFirst; void main(){ vec3 c=vec3(0.); for(int y=-1;y<=1;y+=2)for(int x=-1;x<=1;x+=2) c+=min(texture(uTex,vUv+vec2(x,y)*uPx).rgb,vec3(6.)); c*=.25; if(uFirst>.5){ float l=max(c.r,max(c.g,c.b)); c*=smoothstep(.72,1.5,l); } o=vec4(c,1.); }`, 'down');
   const up = program(gl, FULL_VS, `in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; void main(){ vec3 c=texture(uTex,vUv).rgb*4.; c+=(texture(uTex,vUv+vec2(uPx.x,0.)).rgb+texture(uTex,vUv-vec2(uPx.x,0.)).rgb+texture(uTex,vUv+vec2(0.,uPx.y)).rgb+texture(uTex,vUv-vec2(0.,uPx.y)).rgb)*2.; c+=texture(uTex,vUv+uPx).rgb+texture(uTex,vUv-uPx).rgb+texture(uTex,vUv+vec2(uPx.x,-uPx.y)).rgb+texture(uTex,vUv+vec2(-uPx.x,uPx.y)).rgb; o=vec4(c/16.,1.); }`, 'up');
   const fin = program(gl, FULL_VS, `in vec2 vUv; out vec4 o; uniform sampler2D uTex,uBloom; uniform vec2 uRes; uniform float uTime,uFade; uniform vec4 uDrops[14]; uniform int uDropN;
+  float lu(vec3 c){ return dot(sqrt(clamp(c,0.,1.)),vec3(.30,.59,.11)); }
+  vec3 smoothEdge(vec2 u){ vec2 p=1./uRes; vec3 m=texture(uTex,u).rgb; float M=lu(m),a=lu(texture(uTex,u+vec2(-.5,-.5)*p).rgb),b=lu(texture(uTex,u+vec2(.5,-.5)*p).rgb),c=lu(texture(uTex,u+vec2(-.5,.5)*p).rgb),d=lu(texture(uTex,u+vec2(.5,.5)*p).rgb);
+    float lo=min(M,min(min(a,b),min(c,d))),hi=max(M,max(max(a,b),max(c,d))); if(hi-lo<max(.035,hi*.09)) return m; vec2 g=vec2((c+d)-(a+b),(a+c)-(b+d)); g=clamp(g/(min(abs(g.x),abs(g.y))+max((a+b+c+d)*.03125,.0078)),-8.,8.)*p;
+    vec3 A=.5*(texture(uTex,u-g*.16667).rgb+texture(uTex,u+g*.16667).rgb), B=A*.5+.25*(texture(uTex,u-g*.5).rgb+texture(uTex,u+g*.5).rgb); float l=lu(B); return l<lo||l>hi?A:B; }
   vec3 tone(vec3 x){ const float a=.72; return mix(x,a+(1.-a)*tanh((x-a)/(1.-a)),step(a,x)); }
   void main(){ vec2 u=vUv; float edge=0.; float asp=uRes.x/uRes.y; for(int i=0;i<uDropN;i++){ vec4 d=uDrops[i]; vec2 e=(vUv-d.xy)*vec2(asp,1.); e.y*=.86; float r=length(e)/d.z; if(r<1.){ float k=sqrt(1.-r*r); float so=d.w*(1.-smoothstep(.70,1.,r)); u-=e/vec2(asp,1.)*(.9*k)*so; edge=max(edge,so*smoothstep(.10,.9,r)*.13); } }
-    vec3 c=texture(uTex,u).rgb+texture(uBloom,u).rgb*.42; c*=1.-edge; vec2 q=vUv-.5; c*=1.-.22*smoothstep(.30,.95,dot(q,q)*2.2);
+    vec3 c=smoothEdge(u)+texture(uBloom,u).rgb*.42; c*=1.-edge; vec2 q=vUv-.5; c*=1.-.22*smoothstep(.30,.95,dot(q,q)*2.2);
     c=tone(c); c=pow(max(c,0.),vec3(1./2.2)); float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+uTime)*43758.5453)-.5; c+=n*.012; o=vec4(c*uFade,1.); }`, 'final');
   let T = null, B = [];
   return {
