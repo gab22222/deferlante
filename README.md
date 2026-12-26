@@ -25,6 +25,8 @@ Rien à installer ni à compiler : la page se sert telle quelle (WebGL 2, sans b
 - `assets/sky.webp` : ciel, nuages et îles, reconstitués à partir des rendus 3D d'origine
 - `assets/surfer.json` : maillage du surfeur
 
+Pour une mise à jour : changer aussi le numéro `?v=` partout dans `index.html`, sinon l'iPhone peut garder d'anciens fichiers quelques minutes.
+
 Pour l'essayer sur un ordinateur : lancer `python3 -m http.server` dans ce dossier, puis ouvrir http://localhost:8000
 
 ## Crédits
