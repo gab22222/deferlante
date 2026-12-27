@@ -111,7 +111,7 @@ void main(){
     float wrap=clamp(seen*(NL*.75+.50)+bil*(.35+.65*seen),0.,1.); vec3 foamC=mix(mix(vec3(.068,.116,.186),vec3(.142,.186,.262),vC.y)*mix(.60,1.30,up)*(.46+1.05*inn),vec3(.745,.640,.510)*(.64+.64*inn),wrap)*(1.+.30*min(bil,0.)); foamC+=vec3(.06,.12,.13)*exp(-thk*.45)*onLut*(1.-outer);  if(tipF>.01) foamC=mix(foamC,mix(vec3(.190,.222,.262),vec3(.640,.560,.455),clamp(inn*1.05-.10+.25*seen,0.,1.)),tipF);
     dens=max(dens,1.15*smoothstep(1.02,1.13,b+.20*(fb.g-.5)+.14*(fa.g-.5))*hole); dens=max(dens,T.r*mix(.34,1.06,smoothstep(.30,.64,fb.g*.40+fa.g*.45+.15*l1.b))); soft=max(soft,T.g*.40*(.20+.62*fa.g+.40*fc.r)); dens=max(dens,tipF*(.72+.75*(l1.g-.35)+.35*(l1.b-.5)));
     float bub=max(max(T.b*clamp(.12+1.25*(fa.g-.32)+.9*(fc.r-.40)+.5*(l1.b-.5),0.,1.15),T.g*.26),smoothstep(.15,.85,dens)*.7*(1.-flat_*.4)); col+=vec3(.022,.150,.128)*bub*(.40+.80*seen)*(1.-.5*ga);
-    float w=.13+.08*smoothstep(20.,140.,dist), fm=smoothstep(1.-dens-w,1.-dens+w+.10,lace+.16*(fa.g-.5)+.06*dens); fm=max(fm*smoothstep(0.02,.2,dens)*mix(.80,1.,smoothstep(.35,.8,dens)),soft*clamp(.30+1.15*inn,.35,1.3)); fm=max(fm,lipA*lipO*.86);
+    float w=.13+.08*smoothstep(20.,140.,dist), fm=smoothstep(1.-dens-w,1.-dens+w+.10,lace+.16*(fa.g-.5)+.06*dens+.34*(fc.r-.42)*nearC); fm=max(fm*smoothstep(0.02,.2,dens)*mix(.80,1.,smoothstep(.35,.8,dens)),soft*clamp(.30+1.15*inn,.35,1.3)); fm=max(fm,lipA*lipO*.86);
     edge*=smoothstep(.30,.72,l1.b*.6+fw.g*.55); fm=max(fm,edge*smoothstep(.25,.7,edge+fa.g*.6));          // white edge where the crest feathers
     col=mix(col,foamC,clamp(fm,0.,1.)); }
   // --- distance: sunlit haze over the water, then the colour of the horizon

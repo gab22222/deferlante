@@ -27,7 +27,7 @@ export function createSpray(gl) {
     vS=max(a3.x,smoothstep(3.,8.5,p.y)); vC=vec4(al,mix(.80,1.,vS),kind,u); vec2 c=vec2(mod(id,4.),floor(id/4.)); vT=(c+aQ*.49+.5)/4.; vec3 vd=normalize(p-uCam); vec2 sl=vec2(dot(uSun,uRight),dot(uSun,uUp)); vL=vec4(dot(sl,n),dot(sl,d),max(dot(vd,uSun),0.),a3.z); gl_Position=uVP*vec4(wp,1.); }`,
   `in vec2 vT; in vec4 vC,vL; in float vS; in vec3 vN; out vec4 o; uniform sampler2D uSpray;
   void main(){ vec4 t=texture(uSpray,vT); float mist=1.-step(.5,vC.z), e=mist>.5?.14*vC.w:(vC.z<1.5?.10+.44*vC.w:0.)*(1.-.45*vN.x), a=smoothstep(e,e+mix(mix(.62,.95,vN.x),.92,mist),t.r)*vC.x*smoothstep(0.,1.,min(vN.y,vN.z)); if(a<.004) discard;
-    float lit=vC.y*clamp(mix(.66,.78,mist)+dot(t.ba*2.-1.,vL.xy)*mix(.62,.50,mist)+.30*(t.g-.5)+(.16+.30*vL.z*vL.z)*(1.-t.r),.06,1.14); vec3 c=mix(mix(vec3(.262,.284,.315),vec3(.350,.392,.425),mist),mix(vec3(.735,.628,.488),vec3(.730,.645,.520),mist)*(1.+.35*pow(vL.z,6.)),lit)*(.90+.20*vL.w)*mix(vec3(.90,.95,1.02),vec3(1.),vS); if(vC.z>1.5) c=mix(c,vec3(.95,.90,.82),.6);
+    float lit=vC.y*clamp(mix(.66,.78,mist)+dot(t.ba*2.-1.,vL.xy)*mix(.62,.50,mist)+.30*(t.g-.5)+(.16+.30*vL.z*vL.z)*(1.-t.r),.06,1.14); vec3 c=mix(mix(vec3(.262,.284,.315),vec3(.350,.392,.425),mist),mix(vec3(.735,.628,.488),vec3(.730,.645,.520),mist)*(1.+.35*pow(vL.z,6.)),lit)*(.90+.20*vL.w)*mix(vec3(.80,.90,1.03),vec3(1.),vS); if(vC.z>1.5) c=mix(c,vec3(.95,.90,.82),.6);
     o=vec4(c*a,a); }`, 'spray');
   let head = 0, clock = 0, dirtyA = N, dirtyB = -1, acc = [0, 0, 0, 0, 0]; const rnd = (a = 0, b = 1) => a + Math.random() * (b - a);
   const S = {
