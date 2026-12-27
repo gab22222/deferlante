@@ -2,15 +2,19 @@
 export function createGL(canvas) {
   const opt = { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false };
   const gl = canvas.getContext('webgl2', opt); if (!gl) return null;
-  gl.ext = { cbf: gl.getExtension('EXT_color_buffer_float'), cbh: gl.getExtension('EXT_color_buffer_half_float'), aniso: gl.getExtension('EXT_texture_filter_anisotropic') };
+  gl.ext = { cbf: gl.getExtension('EXT_color_buffer_float'), cbh: gl.getExtension('EXT_color_buffer_half_float'), aniso: gl.getExtension('EXT_texture_filter_anisotropic'), par: gl.getExtension('KHR_parallel_shader_compile') };
   gl.maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE); return gl;
 }
+// The driver prepares all the shaders side by side: nothing waits for one of them before it is first used.
+const made = new Set();
 export function program(gl, vs, fs, name = '') {
   const mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, '#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n' + src); gl.compileShader(s); return s; };
-  const v = mk(gl.VERTEX_SHADER, vs), f = mk(gl.FRAGMENT_SHADER, fs), p = gl.createProgram(); gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('shader ' + name + ': ' + (gl.getShaderInfoLog(v) || '') + (gl.getShaderInfoLog(f) || '') + (gl.getProgramInfoLog(p) || ''));
-  const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); let unit = 0;
-  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i), k = a.name.replace(/\[0\]$/, ''), tex = a.type === gl.SAMPLER_2D; u[k] = { loc: gl.getUniformLocation(p, a.name), type: a.type, size: a.size, unit: tex ? unit++ : -1 }; }
+  const v = mk(gl.VERTEX_SHADER, vs), f = mk(gl.FRAGMENT_SHADER, fs), p = gl.createProgram(); gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p); made.add(p); let u = null;
+  const ready = () => {
+    if (u) return u; if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('shader ' + name + ': ' + (gl.getShaderInfoLog(v) || '') + (gl.getShaderInfoLog(f) || '') + (gl.getProgramInfoLog(p) || ''));
+    u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); let unit = 0;
+    for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i), k = a.name.replace(/\[0\]$/, ''), tex = a.type === gl.SAMPLER_2D; u[k] = { loc: gl.getUniformLocation(p, a.name), type: a.type, size: a.size, unit: tex ? unit++ : -1 }; } return u;
+  };
   const set = (k, x) => {
     const q = u[k]; if (!q) return; const L = q.loc;
     switch (q.type) {
@@ -20,8 +24,10 @@ export function program(gl, vs, fs, name = '') {
       case gl.FLOAT_MAT4: gl.uniformMatrix4fv(L, false, x); break; case gl.FLOAT_MAT3: gl.uniformMatrix3fv(L, false, x); break; default: gl.uniform1i(L, x);
     }
   };
-  return { p, u, use(o) { gl.useProgram(p); for (const k in o) set(k, o[k]); return this; }, set };
+  return { use(o) { ready(); gl.useProgram(p); for (const k in o) set(k, o[k]); return this; }, free() { made.delete(p); gl.deleteProgram(p); } };
 }
+// how many of the shaders are ready, from 0 to 1 (1 when the browser cannot tell)
+export function compiled(gl) { if (!gl.ext.par || !made.size) return 1; let n = 0; for (const p of made) if (gl.getProgramParameter(p, gl.ext.par.COMPLETION_STATUS_KHR)) n++; return n / made.size; }
 export function texture(gl, { w, h, ifmt, fmt, type, data = null, min, mag, wrapS, wrapT, mips = false, aniso = 0 }) {
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, data);

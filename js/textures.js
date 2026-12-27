@@ -40,14 +40,18 @@ float vn2(vec2 u,ivec2 per,int s){ u*=vec2(per); ivec2 i=ivec2(floor(u)); vec2 f
 float fbm(vec2 u,int per,int s){ float a=.5,v=0.,n=0.; for(int i=0;i<6;i++){ v+=a*vn(u,per,s+i); n+=a; a*=.52; per*=2; } return v/n; }
 vec2 worley(vec2 u,int per,int s){ u*=float(per); ivec2 i=ivec2(floor(u)); vec2 f=fract(u); float a=9.,b=9.; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ ivec2 g=ivec2(x,y); vec2 d=vec2(g)+r2(i+g,per,s)-f; float l=dot(d,d); if(l<a){b=a;a=l;}else if(l<b)b=l; } return sqrt(vec2(a,b)); }
 `;
-function bake(gl, w, h, fs, name, src = null) {
-  const t = texture(gl, { w, h, ifmt: gl.RGBA8, fmt: gl.RGBA, type: gl.UNSIGNED_BYTE, wrapS: gl.REPEAT, wrapT: gl.REPEAT }), fb = gl.createFramebuffer(), P = program(gl, FULL_VS, NOISE + 'in vec2 vUv; out vec4 o; uniform sampler2D uSrc;\n' + fs, name);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); P.use(src ? { uSrc: src } : {}); fullscreen(gl);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteProgram(P.p); gl.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  if (gl.ext.aniso) gl.texParameterf(gl.TEXTURE_2D, gl.ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4); return t;
+// prepares a texture painter; the function it returns paints the texture once
+function bake(gl, fs, name) {
+  const P = program(gl, FULL_VS, NOISE + 'in vec2 vUv; out vec4 o; uniform sampler2D uSrc;\n' + fs, name);
+  return (w, h, src = null) => {
+    const t = texture(gl, { w, h, ifmt: gl.RGBA8, fmt: gl.RGBA, type: gl.UNSIGNED_BYTE, wrapS: gl.REPEAT, wrapT: gl.REPEAT }), fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); P.use(src ? { uSrc: src } : {}); fullscreen(gl);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); P.free(); gl.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    if (gl.ext.aniso) gl.texParameterf(gl.TEXTURE_2D, gl.ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4); return t;
+  };
 }
 // r: lace (high where foam lasts longest), g: billows, b: threads drawn out along v, a: broad patches
-export const foamTile = (gl, N = 1024) => bake(gl, N, N, `
+export const foamTile = gl => { const go = bake(gl, `
 void main(){ vec2 u=vUv; vec2 w=vec2(fbm(u,6,3),fbm(u,6,13))-.5; vec2 q=u+w*.11; vec2 w2=vec2(fbm(u,22,23),fbm(u,22,33))-.5; q+=w2*.022;
   vec2 a=worley(q,9,1), b=worley(q+.013,21,2), c=worley(q+w2*.02,47,5);
   float e=1.-smoothstep(0.,.42,a.y-a.x), f=1.-smoothstep(0.,.46,b.y-b.x), g=1.-smoothstep(0.,.55,c.y-c.x);
@@ -55,11 +59,11 @@ void main(){ vec2 u=vUv; vec2 w=vec2(fbm(u,6,3),fbm(u,6,13))-.5; vec2 q=u+w*.11;
   float br=smoothstep(.2,.8,fbm(u,4,61));
   float bil=fbm(u+w*.06,9,71); 
   vec2 s=u+vec2(w.x*.05,0.); s.x+=.012*(vn(u,8,91)-.5)+.004*(vn(u,24,92)-.5); float th=.34*vn2(s,ivec2(48,4),81)+.28*vn2(s+.3,ivec2(110,7),82)+.22*vn2(s+.7,ivec2(230,11),83)+.16*vn2(s+.1,ivec2(400,18),84); th=(th-.5)*1.25+.5;
-  o=vec4(clamp((lace-.12)*1.18,0.,1.),bil,th,br); }`, 'foam');
+  o=vec4(clamp((lace-.12)*1.18,0.,1.),bil,th,br); }`, 'foam'); return (N = 1024) => go(N, N); };
 // 4x4 shapes of spray: 8 puffs of mist, 4 jets of water with frayed ends (thrown towards +v), 4 handfuls of drops.
 // r: density, g: thickness, ba: which way the surface of the puff faces, for the light
 export const sprayAtlas = (gl, N = 2048) => {
-  const a = bake(gl, N, N, `
+  const a = bake(gl, `
 float cloud(vec2 p,int per,int s){ return fbm(p,per,s); }
 void main(){ vec2 g=floor(vUv*4.), q=fract(vUv*4.), f=q*2.-1.; int id=int(g.x+g.y*4.); float r=length(f), a=0., th=.5;
   if(id<8){                                                             // mist: billows inside billows, no outline
@@ -75,11 +79,11 @@ void main(){ vec2 g=floor(vUv*4.), q=fract(vUv*4.), f=q*2.-1.; int id=int(g.x+g.
     vec2 du=vUv*vec2(1.,.62)+w*.012, dr=worley(du,140,s+11), ds=worley(du+.37,230,s+15); float gr=fbm(vUv,34,s+12), big=smoothstep(.40,.72,vn(du,30,s+13)); float sp=max((1.-smoothstep(.06+.20*big,.14+.26*big,dr.x))*smoothstep(.50,.60,gr),(1.-smoothstep(.12,.26,ds.x))*smoothstep(.53,.62,fbm(vUv+.21,40,s+14))*.8)*smoothstep(-.80,-.10,e)*smoothstep(-.7,-.1,y)*(1.-smoothstep(.60,.98,abs(X))); a=max(a,sp*.85); th=clamp(cl*.75+tt*.40,0.,1.); }
   else { float s=0.; for(int i=0;i<34;i++){ vec2 c=(r2(ivec2(i,id),4096,7)*2.-1.)*.84; float z=mix(.008,.050,pow(r1(ivec2(i,id+40),4096,9),4.)); vec2 e=(f-c)*vec2(1.,.55); s+=1.-smoothstep(z*.35,z,length(e)); } a=min(s,1.); th=.6; }
   a*=1.-smoothstep(.78,.985,id<8?r:max(abs(f.x),abs(f.y))); o=vec4(a,th,0.,1.); }`, 'spray');
-  const b = bake(gl, N, N, `
+  const b = bake(gl, `
 void main(){ vec4 c=textureLod(uSrc,vUv,0.); vec2 n=vec2(0.); vec2 lo=floor(vUv*4.)/4.+.002, hi=lo+.246;
   for(int k=0;k<3;k++){ float l=float(k+2), e=exp2(l)*1.1/${N}.; vec2 d=vec2(e,0.);
     #define T(p) dot(textureLod(uSrc,clamp(p,lo,hi),l).rg,vec2(.75,.55))
     n+=vec2(T(vUv-d.xy)-T(vUv+d.xy),T(vUv-d.yx)-T(vUv+d.yx))*vec2(.9,1.1).x*(k==0?1.1:(k==1?1.3:1.2)); }
-  n*=1.9; n/=max(1.,length(n)); o=vec4(c.rg,n*.5+.5); }`, 'sprayLight', a);
-  gl.deleteTexture(a); return b;
+  n*=1.9; n/=max(1.,length(n)); o=vec4(c.rg,n*.5+.5); }`, 'sprayLight');
+  return () => { const t = a(N, N), q = b(N, N, t); gl.deleteTexture(t); return q; };
 };

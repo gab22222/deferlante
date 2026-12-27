@@ -4,7 +4,7 @@ export function createPost(gl) {
   const blur = program(gl, FULL_VS, `in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform mat4 uInv,uPrev; uniform vec3 uCam; uniform vec2 uPx; uniform float uAmt; 
   void main(){ vec4 c=texture(uTex,vUv); float d=abs(c.a); vec4 a=uInv*vec4(vUv*2.-1.,1.,1.); vec3 dir=normalize(a.xyz/a.w-uCam); vec3 p=uCam+dir*d; vec4 q=uPrev*vec4(p,1.); vec2 u=q.xy/q.w*.5+.5; vec2 v=(vUv-u)*uAmt; float l=length(v/uPx); 
     float mx=.034/uPx.y; if(l>mx) v*=mx/l; l=min(l,mx); if(c.a<0.||l<.9||q.w<=0.){ o=vec4(c.rgb,1.); return; }
-    vec3 s=c.rgb; float n=1.; int K=int(clamp(l*.70,3.,22.)); float lim=c.a*.78;
+    vec3 s=c.rgb; float n=1.; int K=int(clamp(l*.55,3.,15.)); float lim=c.a*.78;
     for(int i=0;i<K;i++){ float t=(float(i)+.5)/float(K)-.5; vec4 x=texture(uTex,vUv+v*t); float w=step(lim,x.a); s+=min(x.rgb,vec3(4.))*w; n+=w; } o=vec4(s/n,1.); }`, 'blur');
   const down = program(gl, FULL_VS, `in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; uniform float uFirst; void main(){ vec3 c=vec3(0.); for(int y=-1;y<=1;y+=2)for(int x=-1;x<=1;x+=2) c+=min(texture(uTex,vUv+vec2(x,y)*uPx).rgb,vec3(6.)); c*=.25; if(uFirst>.5){ float l=max(c.r,max(c.g,c.b)); c*=smoothstep(.72,1.5,l); } o=vec4(c,1.); }`, 'down');
   const up = program(gl, FULL_VS, `in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec2 uPx; void main(){ vec3 c=texture(uTex,vUv).rgb*4.; c+=(texture(uTex,vUv+vec2(uPx.x,0.)).rgb+texture(uTex,vUv-vec2(uPx.x,0.)).rgb+texture(uTex,vUv+vec2(0.,uPx.y)).rgb+texture(uTex,vUv-vec2(0.,uPx.y)).rgb)*2.; c+=texture(uTex,vUv+uPx).rgb+texture(uTex,vUv-uPx).rgb+texture(uTex,vUv+vec2(uPx.x,-uPx.y)).rgb+texture(uTex,vUv+vec2(-uPx.x,uPx.y)).rgb; o=vec4(c/16.,1.); }`, 'up');

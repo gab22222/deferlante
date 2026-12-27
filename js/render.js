@@ -1,22 +1,24 @@
 // Draws one frame: sea, sky, surfer, spray, then the lens effects.
-import { createGL, target, texture, M4, V } from './gl.js';
+import { createGL, compiled, target, texture, M4, V } from './gl.js';
 import { rippleTile, foamTile, sprayAtlas } from './textures.js';
 import { createSky, createDome } from './sky.js';
 import { createWater, flowOffsets } from './water.js';
 import { createPost } from './post.js';
 import { SUN, FLOW, wave } from './wave.js';
 
+// without a sky image the renderer only prepares itself; load() is then called once the image is there
 export function createRenderer(canvas, skyImage, opt = {}) {
   const gl = createGL(canvas); if (!gl) return null;
-  let img = skyImage; const mw = Math.min(gl.maxTex, 8192), sky = texture(gl, { w: 1, h: 1, ifmt: gl.RGBA8, fmt: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(4) });
-  if (img.width > mw) { const c = document.createElement('canvas'); c.width = mw; c.height = Math.round(img.height * mw / img.width); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); img = c; }
-  gl.bindTexture(gl.TEXTURE_2D, sky); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-  const tex = { rip: rippleTile(gl), foam: foamTile(gl), spray: sprayAtlas(gl) };
-  const blank = texture(gl, { w: 1, h: 1, ifmt: gl.RGBA8, fmt: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(4) });
-  const dome = createDome(gl, sky, SUN), water = createWater(gl, opt.quality ?? 1), skyPass = createSky(gl), post = createPost(gl); let scene = null, W = 0, H = 0, prev = null;
+  const paint = { foam: foamTile(gl), spray: sprayAtlas(gl), dome: createDome(gl, SUN) }, water = createWater(gl, opt.quality ?? 1), skyPass = createSky(gl), post = createPost(gl), tex = {};
+  const blank = texture(gl, { w: 1, h: 1, ifmt: gl.RGBA8, fmt: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(4) }); let scene = null, W = 0, H = 0, prev = null, sky = blank, dome = blank;
   const R = {
     gl, tex, extra: { opaque: [], blend: [], before: [] }, trail: { tex: blank, box: [0, 0, 0, 1] }, shade: { tex: blank, m: new Float32Array(16), on: 0 }, blur: 1, sharp: .5, scale: 1, drops: [],
+    ripples() { tex.rip ||= rippleTile(gl); }, ready: () => compiled(gl),
+    load(img) {
+      const mw = Math.min(gl.maxTex, 8192); if (img.width > mw) { const c = document.createElement('canvas'); c.width = mw; c.height = Math.round(img.height * mw / img.width); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); img = c; }
+      sky = texture(gl, { w: 1, h: 1, ifmt: gl.RGBA8, fmt: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(4) }); gl.bindTexture(gl.TEXTURE_2D, sky); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); R.ripples(); tex.foam = paint.foam(); tex.spray = paint.spray(); dome = paint.dome(sky);
+    },
     resize(w, h, samples = 0) { W = w; H = h; canvas.width = w; canvas.height = h; scene?.free(); scene = target(gl, w, h, { depth: true, samples }); post.resize(w, h); prev = null; },
     // cam: {pos, fwd, up, fov}; t: seconds; flow: metres of water gone through the wave
     frame({ cam, t, flow, x0, dt = 1 / 60, vel = [0, 0, 0], fade = 1, debug = 0 }) {
@@ -36,5 +38,5 @@ export function createRenderer(canvas, skyImage, opt = {}) {
     dropData() { const d = new Float32Array(56); R.drops.forEach((p, i) => d.set([p.x, p.y, p.r, p.a], i * 4)); return d; },
     get size() { return [W, H]; }, water, scene: () => scene,
   };
-  return R;
+  if (skyImage) R.load(skyImage); return R;
 }

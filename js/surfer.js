@@ -71,11 +71,6 @@ export function solve(p, out) {
 export const newRig = () => ({ R: Array.from({ length: 20 }, eye3), P: REST.map(v => [...v]), front: [0, 0, .20, -62, 0], back: [0, .012, -.56, -84, 0] });
 
 export async function loadSurfer(gl, file) {                    // file: the answer to a request already sent
-  const txt = atob((await (await file).json()).base64), raw = new Uint8Array(txt.length); for (let i = 0; i < raw.length; i++) raw[i] = txt.charCodeAt(i); const buf = raw.buffer, h = new Uint32Array(buf, 0, 4), nv = h[0], ni = h[1], st = h[2];
-  const vb = gl.createBuffer(), ib = gl.createBuffer(), va = gl.createVertexArray(); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(buf, 16, nv * st), gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.SHORT, true, st, 0); gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 1, gl.UNSIGNED_SHORT, false, st, 6); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.BYTE, true, st, 8);
-  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, st, 12); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, st, 16); gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, st, 20);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(buf.slice(16 + nv * st, 16 + nv * st + ni * 2)), gl.STATIC_DRAW); gl.bindVertexArray(null);
   const SK = `layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aC; layout(location=3) in vec4 aJ; layout(location=4) in vec4 aW; layout(location=5) in float aK; uniform vec4 uB[${NBONE * 3}];
   mat4x3 bone(int i){ vec4 a=uB[i*3],b=uB[i*3+1],c=uB[i*3+2]; return mat4x3(a.x,b.x,c.x,a.y,b.y,c.y,a.z,b.z,c.z,a.w,b.w,c.w); }
   mat4x3 skin(){ ivec4 j=ivec4(aJ+.5); return bone(j.x)*aW.x+bone(j.y)*aW.y+bone(j.z)*aW.z+bone(j.w)*aW.w; }\n`;
@@ -90,6 +85,11 @@ export async function loadSurfer(gl, file) {                    // file: the ans
       vec3 R=reflect(-V,N); c+=skyEnv(vec3(R.x,abs(R.y)*.8+.1,R.z),5.)*(board?.04+.55*pow(1.-nv,5.):(.02+.30*rim)*uWet*ao)*1.0; float back=pow(max(dot(-V,uSun),0.),3.); c+=vec3(1.,.80,.55)*rim*back*s*(hair?.35:.9)*ao;
       o=vec4(c,-distance(uCam,vP)); }`, 'surfer');
   const S = program(gl, SK + `uniform mat4 uM; void main(){ gl_Position=uM*vec4(skin()*vec4(aP*1.25,1.),1.); }`, `out vec4 o; void main(){ o=vec4(1.); }`, 'shade');
+  const txt = atob((await (await file).json()).base64), raw = new Uint8Array(txt.length); for (let i = 0; i < raw.length; i++) raw[i] = txt.charCodeAt(i); const buf = raw.buffer, h = new Uint32Array(buf, 0, 4), nv = h[0], ni = h[1], st = h[2];
+  const vb = gl.createBuffer(), ib = gl.createBuffer(), va = gl.createVertexArray(); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(buf, 16, nv * st), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.SHORT, true, st, 0); gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 1, gl.UNSIGNED_SHORT, false, st, 6); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.BYTE, true, st, 8);
+  gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, st, 12); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, st, 16); gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, st, 20);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(buf.slice(16 + nv * st, 16 + nv * st + ni * 2)), gl.STATIC_DRAW); gl.bindVertexArray(null);
   const SZ = 256, stx = texture(gl, { w: SZ, h: SZ, ifmt: gl.RGBA8, fmt: gl.RGBA, type: gl.UNSIGNED_BYTE, mips: false }), sfb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, sfb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, stx, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   const bones = new Float32Array(NBONE * 12), rig = newRig();
   const put = (i, R, p, piv) => { const o = i * 12, t = V.sub(p, mv(R, piv)); for (let r = 0; r < 3; r++) { bones[o + r * 4] = R[0][r]; bones[o + r * 4 + 1] = R[1][r]; bones[o + r * 4 + 2] = R[2][r]; bones[o + r * 4 + 3] = t[r]; } };
