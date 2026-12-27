@@ -27,9 +27,9 @@ export function createRenderer(canvas, skyImage, opt = {}) {
       const back = V.sub(cam.pos, V.mul(vel, sh)), v2 = M4.view(back, cam.fwd, cam.up), pvp = M4.mul(proj, v2);
       const u = { uVP: vp, uInv: inv, uCam: cam.pos, uSun: SUN, uSky: sky, uSkyLod: 0, uDome: dome, uRip: tex.rip, uFoam: tex.foam, uSpray: tex.spray, uTime: t, uFlow: flow % 3e4, uX0: x0, uXb: wave.xb, uPower: wave.power, uSeed: wave.seed,
         uTrail: R.trail.tex, uTrailBox: R.trail.box, uShade: R.shade.tex, uShadeM: R.shade.m, uShadeOn: R.shade.on, uDebug: debug, uRight: [view[0], view[4], view[8]], uUp: [view[1], view[5], view[9]], uFwd: cam.fwd, uAspect: asp, uKeep: cam.keep || [0, -99, 0], ...flowOffsets(flow, t) };
-      R.extra.before.forEach(f => f(u));
+      water.columns(x0); R.extra.before.forEach(f => f(u));
       gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fb); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      R.extra.opaque.forEach(f => f(u)); water.draw(u); skyPass.draw(u); R.extra.blend.forEach(f => f(u));
+      R.extra.opaque.forEach(f => f(u)); water.draw(u); skyPass.draw(u); R.extra.blend.forEach(f => f(u)); gl.invalidateFramebuffer?.(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
       scene.resolve();
       // where the sun stands in the picture, for the rays of light through the spray
       const sd = V.add(cam.pos, V.mul(SUN, 1000)), sw = vp[3] * sd[0] + vp[7] * sd[1] + vp[11] * sd[2] + vp[15], sx = (vp[0] * sd[0] + vp[4] * sd[1] + vp[8] * sd[2] + vp[12]) / sw * .5 + .5, sy = (vp[1] * sd[0] + vp[5] * sd[1] + vp[9] * sd[2] + vp[13]) / sw * .5 + .5, ray = sw > 0 ? (cam.ray || 0) * Math.max(0, Math.min(1, V.dot(cam.fwd, SUN) * 1.6)) : 0;

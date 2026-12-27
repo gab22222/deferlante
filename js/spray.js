@@ -4,10 +4,12 @@ import { FLOW, LUT, NT, NB, B_MAX, WAVE_GLSL, wave, at, stage, size, sunSeen, TI
 export const MIST = 0, SPLASH = 1, DROPS = 2;
 const N = 2600, F = 16;
 export function createSpray(gl) {
-  const data = new Float32Array(N * F), buf = gl.createBuffer(), va = gl.createVertexArray(), quad = gl.createBuffer(); data.fill(-1e6);
-  gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-  for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(1 + i); gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, F * 4, i * 16); gl.vertexAttribDivisor(1 + i, 1); } gl.bindVertexArray(null);
+  const data = new Float32Array(N * F), quad = gl.createBuffer(); data.fill(-1e6); gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  // three copies take turns, so that the one being written is never the one being drawn
+  const copies = [0, 1, 2].map(() => {
+    const buf = gl.createBuffer(), va = gl.createVertexArray(); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(1 + i); gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, F * 4, i * 16); gl.vertexAttribDivisor(1 + i, 1); } gl.bindVertexArray(null); return { buf, va, from: N, to: -1 };
+  });
   // height of the water under any point, so that a puff melts into the surface instead of being cut by it: r = top, g = floor of the tube, b = its ceiling
   const HZ = 160, hm = new Float32Array(HZ * NB * 4); for (let ib = 0; ib < NB; ib++) for (let k = 0; k < HZ; k++) { const z = 24 - k * 64 / (HZ - 1), ys = []; for (let r = 0; r < NT - 1; r++) { const o = (ib * NT + r) * 4, a = LUT.P[o] - z, b = LUT.P[o + 4] - z; if (a * b > 0 || a === b) continue; ys.push(LUT.P[o + 1] + (LUT.P[o + 5] - LUT.P[o + 1]) * a / (a - b)); } ys.sort((a, b) => a - b); const n = ys.length; hm.set([n ? ys[n - 1] : 0, n ? ys[0] : 0, n > 2 && ys[1] - ys[0] > .5 ? ys[1] : 30, 0], (ib * HZ + k) * 4); }
   const ht = texture(gl, { w: HZ, h: NB, ifmt: gl.RGBA32F, fmt: gl.RGBA, type: gl.FLOAT, data: hm, min: gl.NEAREST, mag: gl.NEAREST });
@@ -29,21 +31,22 @@ export function createSpray(gl) {
   void main(){ vec4 t=texture(uSpray,vT); float mist=1.-step(.5,vC.z), e=mist>.5?.14*vC.w:(vC.z<1.5?.10+.44*vC.w:0.)*(1.-.45*vN.x), a=smoothstep(e,e+mix(mix(.62,.95,vN.x),.92,mist),t.r)*vC.x*smoothstep(0.,1.,min(vN.y,vN.z)); if(a<.004) discard;
     float lit=vC.y*clamp(mix(.66,.78,mist)+dot(t.ba*2.-1.,vL.xy)*mix(.62,.50,mist)+.30*(t.g-.5)+(.16+.30*vL.z*vL.z)*(1.-t.r),.06,1.14); vec3 c=mix(mix(vec3(.262,.284,.315),vec3(.350,.392,.425),mist),mix(vec3(.735,.628,.488),vec3(.730,.645,.520),mist)*(1.+.35*pow(vL.z,6.)),lit)*(.90+.20*vL.w)*mix(vec3(.80,.90,1.03),vec3(1.),vS); if(vC.z>1.5) c=mix(c,vec3(.95,.90,.82),.6);
     o=vec4(c*a,a); }`, 'spray');
-  let head = 0, clock = 0, dirtyA = N, dirtyB = -1, acc = [0, 0, 0, 0, 0]; const rnd = (a = 0, b = 1) => a + Math.random() * (b - a);
+  let head = 0, clock = 0, turn = 0, fresh = false, acc = [0, 0, 0, 0, 0]; const rnd = (a = 0, b = 1) => a + Math.random() * (b - a);
   const S = {
     get clock() { return clock; }, on: true,
     emit(p, v, { life = 1.4, s0 = .4, s1 = 2, kind = MIST, a = .5, drag = 1.6, sun, long = 0 }) {
       const o = head * F; data[o] = p[0]; data[o + 1] = p[1]; data[o + 2] = p[2]; data[o + 3] = clock; data[o + 4] = v[0]; data[o + 5] = v[1]; data[o + 6] = v[2]; data[o + 7] = life; data[o + 8] = s0; data[o + 9] = s1;
       data[o + 10] = kind * 16 + (kind === MIST ? Math.random() * 8 | 0 : (kind === SPLASH ? 8 : 12) + (Math.random() * 4 | 0)); data[o + 11] = a; data[o + 12] = sun ?? sunSeen(p); data[o + 13] = drag; data[o + 14] = Math.random(); data[o + 15] = long;
-      dirtyA = Math.min(dirtyA, head); dirtyB = Math.max(dirtyB, head); head = (head + 1) % N; if (head === 0) S.flush();
+      for (const c of copies) { if (head < c.from) c.from = head; if (head > c.to) c.to = head; } head = (head + 1) % N;
     },
     // a jet of water: several clots thrown the same way, the first ones faster. w: speed of the water it leaves, j: speed of the jet
     jet(p, w, j, { n = 3, s = 1.2, a = .9, life = 1.1, drag = 1.6, from = .30, drops = .5, sun } = {}) {
       const lit = sun ?? sunSeen(p); for (let i = 0; i < n; i++) { const f = n > 1 ? i / (n - 1) : 1, k = (from + (1 - from) * f) * rnd(.92, 1.08); S.emit(p, [w[0] + j[0] * k + rnd(-.3, .3), w[1] + j[1] * k + rnd(-.3, .3), w[2] + j[2] * k + rnd(-.3, .3)], { kind: SPLASH, s0: s * (.34 - .12 * f), s1: s * (1.2 - .45 * f) * rnd(.9, 1.15), a: a * (1 - .12 * f), life: life * rnd(.85, 1.15), drag, sun: lit }); }
       if (Math.random() < drops) { const k = rnd(.8, 1.25); S.emit(p, [w[0] + j[0] * k, w[1] + j[1] * k, w[2] + j[2] * k], { kind: DROPS, s0: .25, s1: Math.min(.95, s * rnd(.5, .9)), a: .9, life: life * rnd(.7, 1.1), drag: drag * .5, sun: lit }); }
     },
-    flush() { if (dirtyB < dirtyA) return; gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferSubData(gl.ARRAY_BUFFER, dirtyA * F * 4, data, dirtyA * F, (dirtyB - dirtyA + 1) * F); dirtyA = N; dirtyB = -1; },
-    clear() { data.fill(-1e6); dirtyA = 0; dirtyB = N - 1; S.flush(); acc = [0, 0, 0, 0, 0]; },
+    // to be called before the picture is begun
+    flush() { turn = (turn + 1) % 3; fresh = true; const c = copies[turn]; if (c.to < c.from) return; gl.bindBuffer(gl.ARRAY_BUFFER, c.buf); gl.bufferSubData(gl.ARRAY_BUFFER, c.from * F * 4, data, c.from * F, (c.to - c.from + 1) * F); c.from = N; c.to = -1; },
+    clear() { data.fill(-1e6); for (const c of copies) { c.from = 0; c.to = N - 1; } acc = [0, 0, 0, 0, 0]; },
     // spray thrown by the wave itself, around the place the camera looks at
     wave(dt, x, load = 1) {
       const every = (i, rate, f) => { acc[i] += rate * load * dt; let n = Math.min(60, acc[i] | 0); acc[i] -= n; while (n-- > 0) f(); }, xb = wave.xb;
@@ -62,7 +65,7 @@ export function createSpray(gl) {
       }
     },
     step(dt) { clock += dt; },
-    draw(u, camVel) { S.flush(); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false); gl.enable(gl.DEPTH_TEST); P.use({ ...u, uClock: clock, uCamVel: camVel, uGround: ht }); gl.bindVertexArray(va); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, N); gl.disable(gl.BLEND); gl.depthMask(true); },
+    draw(u, camVel) { if (!fresh) S.flush(); fresh = false; gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false); gl.enable(gl.DEPTH_TEST); P.use({ ...u, uClock: clock, uCamVel: camVel, uGround: ht }); gl.bindVertexArray(copies[turn].va); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, N); gl.disable(gl.BLEND); gl.depthMask(true); },
   };
   return S;
 }
