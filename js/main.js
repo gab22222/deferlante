@@ -15,7 +15,7 @@ const stamp = k => performance.mark?.(k), progress = v => { $('bar').style.width
 
 async function boot() {
   try {
-    const img = new Image(), body = fetch('assets/surfer.json'), rest = ms => new Promise(r => setTimeout(r, ms)); body.catch(() => { }); img.src = 'assets/sky.webp?v=9'; const seen = img.decode(); seen.catch(() => { }); progress(.08); await rest(20);
+    const img = new Image(), body = fetch('assets/surfer.json'), rest = ms => new Promise(r => setTimeout(r, ms)); body.catch(() => { }); img.src = 'assets/sky.webp?v=10'; const seen = img.decode(); seen.catch(() => { }); progress(.08); await rest(20);
     R = createRenderer(canvas, null, { quality: touch ? .85 : 1 }); if (!R) return fail("Ce navigateur ne sait pas afficher la 3D (WebGL 2). Sur iPhone, il faut iOS 15 ou plus récent.");
     // while the graphics chip prepares its programs, the rest is read and worked out
     const coming = loadSurfer(R.gl, body), spray = createSpray(R.gl), trail = createTrail(R.gl); coming.catch(() => { }); progress(.2); await rest(0); stamp('programmes'); R.ripples(); progress(.35); stamp('rides'); await seen; const surfer = await coming;
@@ -38,20 +38,20 @@ let speed = null;
 function gauge() {
   const gl = R.gl, px = new Uint8Array(4), f = game.frame(), run = n => { const t = performance.now(); for (let i = 0; i < n; i++) R.frame({ ...f, dt: 1 / 60 }); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return (performance.now() - t) / n; };
   const at = (a, n) => { area = a; resize(); let m = run(1); if (m > 120) return m; m = 1e9; for (let i = 0; i < 3; i++) m = Math.min(m, run(n)); return m; }, all = top(), big = Math.min(all, 1.4e6), small = Math.min(all * .4, .4e6);
-  try { for (let i = 0; i < 40; i++) game.step(1 / 60); area = small; resize(); R.drops.push({ x: .5, y: .5, r: .01, a: .5, v: 0, l: 1 }); for (const x of [1, -1]) R.frame({ ...f, cam: { ...f.cam, fwd: [x * .97, .05, -.2] } }); at(big, 2); const t1 = at(small, 3), t2 = at(big, 3), b = Math.max((t2 - t1) / (big - small), 1e-9), a = Math.max(t1 - b * small, .1), goal = 6.5; const was = store.get('pixels', 0); area = Math.min(all, Math.max(.5e6, was > 0 ? Math.min(was, (9 - a) / b) : (goal - a) / b)); if (t1 > 9) game.load = .65; speed = { a, b: b * 1e6 }; } catch { area = Math.min(all, 1.2e6); }
+  try { for (let i = 0; i < 40; i++) game.step(1 / 60); area = small; resize(); R.drops.push({ x: .5, y: .5, r: .01, a: .5, v: 0, l: 1 }); for (const x of [1, -1]) R.frame({ ...f, cam: { ...f.cam, fwd: [x * .97, .05, -.2] } }); at(big, 2); const t1 = at(small, 3), t2 = at(big, 3), b = Math.max((t2 - t1) / (big - small), 1e-9), a = Math.max(t1 - b * small, .1), goal = 6.5; const was = store.get('pixels', 0); area = Math.min(all, Math.max(.5e6, was > 0 ? Math.min(was, (11 - a) / b) : (goal - a) / b)); if (t1 > 9) game.load = .65; speed = { a, b: b * 1e6 }; } catch { area = Math.min(all, 1.2e6); }
   game.menu(); resize();
 }
 // while playing: pictures that arrive late make the picture a little smaller, a long smooth stretch makes it sharper again
-let warm = 0, calm = 0, win = [], tried = null, held = false, cap = Infinity, late = 0;
+let warm = 0, calm = 0, win = [], tried = null, held = false, cap = store.get('plafond', 1e9) * 1.15, late = 0;
 function adapt(ms) {
   if (++warm < 12 || ms > 250) return; win.push(ms); if (win.length < 30) return; const o = win.slice().sort((a, b) => a - b), mid = o[15], base = held ? 33.4 : 16.7; late = win.filter(v => v > base * 1.45).length / 30; win = [];
   const set = a => { area = Math.max(.42e6, Math.min(top(), a)); warm = 0; calm = 0; resize(); };
   if (tried) {                                                 // did the last change help?
-    const t = tried; tried = null; if (t.up) { if (late > .08) { cap = t.area; set(t.area); return; } }
+    const t = tried; tried = null; if (t.up) { if (late > .08) { cap = t.area; store.set('plafond', Math.round(cap)); set(t.area); return; } }
     else if (Math.abs(mid - 33.3) < 1.6 && Math.abs(t.mid - 33.3) < 1.6) { held = true; game.load = t.load; set(t.area); return; }       // fewer pixels but still 30 pictures a second: the phone holds that pace itself (low power mode)
   }
   if (late > .14) { if (area <= .43e6) return; tried = { area, mid, load: game.load }; if (area < .8e6) game.load = .7; set(area * (late > .4 ? .72 : .86)); }
-  else if (late < .04 && ++calm === 6) store.set('pixels', Math.round(area)); else if (late < .04 && calm >= 12 && area < Math.min(top(), cap) * .98 && !(speed && speed.a + speed.b * area * 1.14e-6 > 8.5)) { tried = { area, up: 1 }; set(Math.min(area * 1.14, cap)); }
+  else if (late < .04 && ++calm === 6) store.set('pixels', Math.round(area)); else if (late < .04 && calm >= 9 && area < Math.min(top(), cap) * .98) { const now = speed ? speed.a + speed.b * area * 1e-6 : 8, room = Math.min(now < 7.5 ? 1.28 : 1.12, speed ? (11 - speed.a) / (speed.b * area * 1e-6) : 2); if (room > 1.04) { tried = { area, up: 1 }; set(Math.min(area * room, cap)); } }
 }
 function frame(dt) { game.step(dt); const f = game.frame(); game.vel(f.cam ? game.cam.vel : [0, 0, 0]); R.frame({ ...f, dt }); }
 // time moves by whole beats of the screen, so that a clock that trembles does not make the picture tremble
