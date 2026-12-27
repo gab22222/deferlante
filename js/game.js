@@ -21,7 +21,10 @@ export function createGame({ surfer, spray, trail, renderer, audio, on }) {
 
   // ---------------------------------------------------------------- score
   const trick = (name, pts, big) => { pts = Math.round(pts / 10) * 10; if (pts < 10) return; g.chain++; g.chainT = 4.2; g.mult = Math.min(8, 1 + (g.chain - 1) * .5); const v = Math.round(pts * g.mult / 10) * 10; g.score += v; g.best.tricks++; on.trick?.(name, v, g.mult, big); };
-  const splash = (p, n, k, up = 7) => { for (let i = 0; i < n; i++) { const a = rnd(0, 6.28), r = rnd(.2, 1) * k; spray.emit([p[0] + Math.cos(a) * r * .4, p[1] + rnd(0, .3), p[2] + Math.sin(a) * r * .4], [Math.cos(a) * rnd(1, 5) * k, rnd(1.5, up), Math.sin(a) * rnd(1, 5) * k - 3], { life: rnd(.6, 1.5), s0: rnd(.25, .6), s1: rnd(1, 2.6) * k, kind: i % 3 ? SPLASH : MIST, a: rnd(.5, .95), drag: 1.7 }); } for (let i = 0; i < n * .7; i++) spray.emit([p[0], p[1] + .2, p[2]], [rnd(-6, 6), rnd(3, up + 3), rnd(-7, 3)], { life: rnd(.7, 1.3), s0: rnd(.4, .8), s1: 1.2, kind: DROPS, a: .9, drag: .5 }); };
+  const splash = (p, n, k, up = 7) => {
+    const m = Math.max(1, n * .32 | 0), a0 = rnd(0, 6.28); for (let i = 0; i < m; i++) { const a = a0 + (i + rnd(-.3, .3)) * 6.283 / m, o = rnd(.25, 1), v = up * rnd(.65, 1.15) * (1.1 - .45 * o); spray.jet([p[0] + Math.cos(a) * k * .25, p[1] + .1, p[2] + Math.sin(a) * k * .25], [0, 0, -4], [Math.cos(a) * o * up * .72, v, Math.sin(a) * o * up * .72 + 1], { n: n > 8 ? 4 : 2, s: rnd(.9, 1.5) * k, a: rnd(.8, 1), life: rnd(.75, 1.25), drag: 1.7 }); }
+    for (let i = 0; i < n * .5; i++) { const a = rnd(0, 6.28), r = rnd(.2, 1) * k; spray.emit([p[0] + Math.cos(a) * r * .4, p[1] + rnd(0, .3), p[2] + Math.sin(a) * r * .4], [Math.cos(a) * rnd(1, 4) * k, rnd(1, up * .7), Math.sin(a) * rnd(1, 4) * k - 3], { life: rnd(.8, 1.7), s0: rnd(.3, .7), s1: rnd(1.4, 3.2) * k, a: rnd(.45, .85), drag: 1.7 }); }
+  };
   const wetLens = (n, k = 1) => { const D = renderer.drops; for (let i = 0; i < n && D.length < 14; i++) D.push({ x: Math.random() < .5 ? rnd(.02, .30) : rnd(.70, .98), y: rnd(.12, .98), r: Math.pow(rnd(.15, 1), 2.2) * .030 * k + .004, a: rnd(.5, 1), v: rnd(0, .05), l: rnd(1.2, 3.2) }); };
 
   // ---------------------------------------------------------------- on the water
@@ -63,23 +66,27 @@ export function createGame({ surfer, spray, trail, renderer, audio, on }) {
     if (Math.sign(g.om) !== T.s || a < .5) { g.turn = null; const deg = T.a * 57.3; if (deg < 62) return; const k = T.v / 14; if (T.up) { if (deg > 78) trick(T.low < 2.4 ? 'Bottom turn' : 'Remontée', deg * .8 * k); } else if (T.top > 4.8) trick(deg > 125 ? 'Cutback' : 'Roller', deg * 1.6 * k, deg > 125); else if (deg > 80) trick('Carve', deg * k); return; }
     T.a += a * dt; T.top = Math.max(T.top, p.y); T.low = Math.min(T.low, p.y); T.v = Math.max(T.v, sp);
   }
-  let wakeAcc = 0, sprayAcc = 0;
+  let wakeAcc = 0, sprayAcc = 0, mistAcc = 0; const old = [];
   function wake(dt, sp, u, Tx, Ts, N, w) {
-    const h = V.add(V.mul(Tx, Math.cos(g.th)), V.mul(Ts, Math.sin(g.th))), side = V.cross(N, h), k = Math.abs(g.lean), Q = P.Q, k2 = FLOW / w;       // side points to his left
-    wakeAcc += dt; if (wakeAcc > 1 / 90) { wakeAcc = 0; const ang = Math.atan2(Math.sin(g.th) * k2, Math.cos(g.th)), tail = .75, m = Q - g.flow; const wd = lerp(.26, .85, k) * lerp(.7, 1.15, clamp(sp / 20, 0, 1)); const off = g.lean * .25;
-      trail.stamp(g.x - Math.cos(g.th) * tail - Math.sin(g.th) * off, m - Math.sin(g.th) * tail * k2 + Math.cos(g.th) * off * k2, .55, wd * (.6 + .4 * k2), ang, lerp(.50, 1, k), lerp(.55, 1, k)); }
-    sprayAcc += dt * (22 + 300 * Math.pow(k, 1.3) * clamp(sp / 16, .2, 1.5)); let n = sprayAcc | 0; sprayAcc -= n; n = Math.min(n, 14);
-    const out = -Math.sign(g.lean || 1), tail = V.add(g.pos, V.mul(h, -.55)); const wv = V.mul(Ts, w * .35), bv = V.add(V.mul(Tx, g.vx), V.mul(Ts, g.vs));
-    while (n-- > 0) { const f = rnd(), back = rnd(-.35, .85), q = V.add(V.add(tail, V.mul(h, back)), V.mul(side, -out * -.22 * Math.sign(1))), pw = lerp(1.4, 11, k) * rnd(.45, 1.05) * clamp(sp / 18, .4, 1.25);
-      const v = V.add(V.add(V.add(V.mul(bv, .42), wv), V.mul(side, -out * -pw * .9 * -1)), V.add(V.mul(N, pw * rnd(.25, .75)), [0, pw * rnd(.05, .35), 0]));
-      spray.emit(q, v, { life: rnd(.7, 1.7) * lerp(.7, 1.35, k), s0: rnd(.12, .30) * (1 + k), s1: rnd(.8, 1.7) + 4.2 * k * f, kind: f < .55 ? SPLASH : MIST, a: (f < .55 ? rnd(.55, .95) : rnd(.22, .5)) * lerp(.5, 1, k), drag: 1.7 });
-      if (f < .3) spray.emit(q, V.mul(v, 1.15), { life: rnd(.5, 1.1), s0: rnd(.25, .5), s1: .9, kind: DROPS, a: .85, drag: .4 }); }
+    const ct = Math.cos(g.th), st = Math.sin(g.th), h = V.add(V.mul(Tx, ct), V.mul(Ts, st)), left = V.cross(N, h), k = Math.abs(g.lean), Q = P.Q, k2 = FLOW / w, fast = clamp(sp / 18, .25, 1.2);
+    // on the water: two white edges and the milky green water between them, all white when the rail digs in
+    wakeAcc += dt; if (wakeAcc > 1 / 90) { wakeAcc = 0; const m = Q - g.flow, wd = lerp(.27, .62, k) * lerp(.8, 1.15, clamp(sp / 20, 0, 1)), n1 = .5 + .5 * Math.sin(m * 1.31 + 2 * Math.sin(m * .37)), n2 = .5 + .5 * Math.sin(m * 1.07 + 2.2 * Math.sin(m * .43 + 1) + 2);
+      const put = (a, back, side, len, wide, fresh, old, green) => trail.stamp(a.x - a.c * back - a.s * side, a.m + (-a.s * back + a.c * side) * a.k2, len, wide * (.6 + .4 * a.k2), Math.atan2(a.s * a.k2, a.c), fresh, old, green);
+      const o = g.lean * .30, a = { x: g.x, m, c: ct, s: st, k2, k, wd, o, out: Math.sign(g.lean || 1), t: g.t, e: 0, n1, n2 }; put(a, 1.0, o, .6, wd * 1.3, .10 + .78 * k * k, lerp(.40, .9, k), 1);
+      for (const q of [1, -1]) { const f = q > 0 ? lerp(.62, 1, k) : .30 + .45 * n1; put(a, .85, o + a.out * q * wd * (.86 + .26 * n1) + rnd(-.07, .07), .24, lerp(.09, q > 0 ? .24 : .13, k) * rnd(.6, 1.7), f * rnd(.45, 1.1), .7, 1); } old.push(a);
+      // then the foam spreads sideways and tears
+      while (old.length && g.t - old[0].t > 1.15) old.shift(); for (const b of old) { const age = g.t - b.t; if (b.e === 0 && age > .38 || b.e === 1 && age > 1) { b.e++; const q = b.e === 1 ? .34 : .82, f = (b.e === 1 ? .82 : .58) * lerp(.75, 1, b.k), z = b.wd + q; put(b, .85, b.o + b.out * z * (.95 + .12 * b.n2) + rnd(-.1, .1), .24, rnd(.07, .22), f * rnd(.3, 1.1), .7 * f, .8); put(b, .85, b.o - b.out * z * (.9 + .2 * b.n1) + rnd(-.1, .1), .24, rnd(.06, .18), f * b.n2 * rnd(.3, 1), .6 * f, .8); } } }
+    // in the air: jets that leave the rail, and the cloud they turn into
+    const out = V.mul(left, Math.sign(g.lean || 1)), tail = V.add(g.pos, V.mul(h, -.45)), from = V.add(V.mul(V.add(V.mul(Tx, g.vx), V.mul(Ts, g.vs)), .42), V.mul(Ts, w * .55));
+    const J = pw => V.add(V.add(V.mul(out, pw * rnd(.55, 1)), V.mul(N, pw * rnd(.42, .95))), V.add(V.mul(h, -pw * rnd(0, .45)), [0, pw * rnd(.05, .3), 0]));
+    sprayAcc += dt * fast * (5 + 34 * Math.pow(k, 1.15)); while (sprayAcc >= 1) { sprayAcc--; const pw = lerp(1.7, 8.6, k) * rnd(.6, 1.12) * fast; spray.jet(V.add(V.add(tail, V.mul(h, rnd(-.35, .95))), V.mul(out, .22)), from, J(pw), { n: k > .3 ? 4 : 2, s: lerp(.42, 1.55, k) * rnd(.75, 1.3), a: lerp(.6, 1, k), life: lerp(.6, 1.25, k) * rnd(.8, 1.15), drag: 1.7, from: .22 }); }
+    mistAcc += dt * fast * (7 + 62 * Math.pow(k, 1.2)); while (mistAcc >= 1) { mistAcc--; const pw = lerp(1, 5.6, k) * rnd(.3, 1) * fast; spray.emit(V.add(tail, V.mul(h, rnd(-.6, .6))), V.add(from, J(pw)), { life: lerp(.7, 1.9, k) * rnd(.75, 1.2), s0: rnd(.18, .4) * (1 + k), s1: rnd(.9, 1.6) + 3.2 * k * rnd(.5, 1), a: lerp(.22, .72, k) * rnd(.7, 1.1), drag: 1.7 }); }
   }
 
   // ---------------------------------------------------------------- in the air
   function launch() {
     const { p, Tx, Ts, N } = tangents(g.x, g.row), v = V.add(V.mul(Tx, g.vx), V.mul(Ts, g.vs)); v[1] = Math.min(13, Math.max(v[1], 3.6) * 1.14 + (g.input.lift > .3 ? .8 : 0)); const T = 2 * v[1] / 8.2; v[2] = lerp(v[2], 1.6, .55);
-    g.air = { v, spin: 0, rate: 0, t: 0, y0: p.y, top: p.y, grab: 0, n: N, f: V.add(V.mul(Tx, Math.cos(g.th)), V.mul(Ts, Math.sin(g.th))), T, flip: 0 }; g.mode = 'air'; g.turn = null; g.pos = [g.x, p.y, p.z]; g.tubeT = 0; splash(g.pos, 16, .7, 6); audio?.event('jump', clamp(v[1] / 10, .3, 1)); on.air?.(true);
+    g.air = { v, spin: 0, rate: 0, t: 0, y0: p.y, top: p.y, grab: 0, n: N, f: V.add(V.mul(Tx, Math.cos(g.th)), V.mul(Ts, Math.sin(g.th))), T, flip: 0 }; g.mode = 'air'; g.turn = null; g.pos = [g.x, p.y, p.z]; g.tubeT = 0; splash(g.pos, 22, .85, 6.5); audio?.event('jump', clamp(v[1] / 10, .3, 1)); on.air?.(true);
   }
   function fly(dt) {
     const A = g.air, I = g.input; A.t += dt; A.v[1] -= 8.2 * dt; A.v[0] *= Math.exp(-.05 * dt); g.pos = V.add(g.pos, V.mul(A.v, dt)); g.x = g.pos[0]; A.top = Math.max(A.top, g.pos[1]);
@@ -148,7 +155,7 @@ export function createGame({ surfer, spray, trail, renderer, audio, on }) {
     cam.q = cam.q ? [q[0], damp(cam.q[1], q[1], 9, dt), damp(cam.q[2], q[2], 9, dt)] : q; const p0 = cam.pos; g.shake = damp(g.shake, 0, 3.2, dt); const sh = g.shake * .10 + clamp((g.speed - 16) / 30, 0, .3) * .05, ns = (a, b) => (Math.sin(g.t * a) + Math.sin(g.t * b + 1.3)) * .5;
     const pos = V.add(cam.q, [ns(31, 47) * sh, ns(37, 53) * sh, ns(29, 43) * sh]);
     cam.air = damp(cam.air || 0, g.mode === 'air' ? 1 : 0, 3.5, dt); const far = lerp(lerp(7, 9, T), 2.2, cam.air), aim = V.add(cam.f, [fx * far, lerp(lerp(1.55, 1.2, T), .9, cam.air), fz * far]), dir = V.norm(V.sub(aim, pos)); cam.roll = damp(cam.roll, -g.lean * .045, 3, dt);
-    const fo = V.norm(V.mix(cam.fwd, dir, 1 - Math.exp(-14 * dt))), r = V.norm(V.cross(fo, [0, 1, 0])), up = V.cross(r, fo); cam.dt = dt; cam.lastF = cam.fwd; cam.lastU = cam.up; cam.fwd = fo; cam.up = V.norm(V.add(V.mul(up, Math.cos(cam.roll)), V.mul(r, Math.sin(cam.roll)))); cam.pos = pos; cam.vel = V.mul(V.sub(pos, p0), 1 / Math.max(dt, 1e-3));
+    const fo = V.norm(V.mix(cam.fwd, dir, 1 - Math.exp(-14 * dt))), r = V.norm(V.cross(fo, [0, 1, 0])), up = V.cross(r, fo); cam.ray = damp(cam.ray || 0, g.mode === 'air' ? .20 : 0, g.mode === 'air' ? 3 : 1.4, dt); cam.fwd = fo; cam.up = V.norm(V.add(V.mul(up, Math.cos(cam.roll)), V.mul(r, Math.sin(cam.roll)))); cam.pos = pos; cam.vel = V.mul(V.sub(pos, p0), 1 / Math.max(dt, 1e-3));
     const mt = g.mode === 'menu' ? 1 : 0; cam.sx = damp(cam.sx || 0, mt * (g.portrait ? 0 : -.42), 2.2, dt); cam.sy = damp(cam.sy || 0, mt * (g.portrait ? -.42 : -.05), 2.2, dt); const base = g.portrait ? 80 : 60; cam.fov = damp(cam.fov, (base + clamp((g.speed - 14) * .55, 0, 8) + T * 8) * PI / 180, 2.5, dt);
   }
 
@@ -172,8 +179,8 @@ export function createGame({ surfer, spray, trail, renderer, audio, on }) {
       audio?.set({ speed: g.speed, lean: Math.abs(g.lean), tube: g.tube, air: g.mode === 'air' ? 1 : 0, near: clamp(1 - Math.abs(W.wave.xb - g.x) / 70, 0, 1), y: g.pos[1] });
     },
     frame() {                                                    // what the renderer needs
-      const p = W.at(g.x, clamp(g.row, 0, W.NT - 1)), w = W.flowAt(p.y), wat = g.mode === 'air' ? [0, 0, -FLOW * .7] : [0, p.ty * w * .75, p.tz * w * .75 - 2], sh = (1 / 48) / Math.max(cam.dt || .016, .004); const k = Math.min(1.5, sh);
-      return { cam: { pos: cam.pos, fwd: cam.fwd, up: cam.up, fov: cam.fov, sx: cam.sx, sy: cam.sy, keep: g.mode === 'fall' ? g.body.p : V.add(g.pos, V.mul(g.B[1], .7)), pf: V.norm(V.mix(cam.fwd, cam.lastF || cam.fwd, k)), pu: cam.lastU || cam.up }, t: g.t, flow: g.flow, x0: cam.pos[0], vel: V.sub(cam.vel, wat), fade: g.fade };
+      const p = W.at(g.x, clamp(g.row, 0, W.NT - 1)), w = W.flowAt(p.y), wat = g.mode === 'air' ? [0, 0, -FLOW * .7] : [0, p.ty * w * .75, p.tz * w * .75 - 2];
+      return { cam: { pos: cam.pos, fwd: cam.fwd, up: cam.up, fov: cam.fov, sx: cam.sx, sy: cam.sy, ray: cam.ray, keep: g.mode === 'fall' ? g.body.p : V.add(g.pos, V.mul(g.B[1], .7)) }, t: g.t, flow: g.flow, x0: cam.pos[0], vel: V.sub(cam.vel, wat), fade: g.fade };
     },
   });
   g.off = flowOffsets(0, 0); g.menu(); return g;

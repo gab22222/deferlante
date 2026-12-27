@@ -40,9 +40,9 @@ float vn2(vec2 u,ivec2 per,int s){ u*=vec2(per); ivec2 i=ivec2(floor(u)); vec2 f
 float fbm(vec2 u,int per,int s){ float a=.5,v=0.,n=0.; for(int i=0;i<6;i++){ v+=a*vn(u,per,s+i); n+=a; a*=.52; per*=2; } return v/n; }
 vec2 worley(vec2 u,int per,int s){ u*=float(per); ivec2 i=ivec2(floor(u)); vec2 f=fract(u); float a=9.,b=9.; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ ivec2 g=ivec2(x,y); vec2 d=vec2(g)+r2(i+g,per,s)-f; float l=dot(d,d); if(l<a){b=a;a=l;}else if(l<b)b=l; } return sqrt(vec2(a,b)); }
 `;
-function bake(gl, w, h, fs, name) {
-  const t = texture(gl, { w, h, ifmt: gl.RGBA8, fmt: gl.RGBA, type: gl.UNSIGNED_BYTE, wrapS: gl.REPEAT, wrapT: gl.REPEAT }), fb = gl.createFramebuffer(), P = program(gl, FULL_VS, NOISE + 'in vec2 vUv; out vec4 o;\n' + fs, name);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); P.use({}); fullscreen(gl);
+function bake(gl, w, h, fs, name, src = null) {
+  const t = texture(gl, { w, h, ifmt: gl.RGBA8, fmt: gl.RGBA, type: gl.UNSIGNED_BYTE, wrapS: gl.REPEAT, wrapT: gl.REPEAT }), fb = gl.createFramebuffer(), P = program(gl, FULL_VS, NOISE + 'in vec2 vUv; out vec4 o; uniform sampler2D uSrc;\n' + fs, name);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); P.use(src ? { uSrc: src } : {}); fullscreen(gl);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteProgram(P.p); gl.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   if (gl.ext.aniso) gl.texParameterf(gl.TEXTURE_2D, gl.ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4); return t;
 }
@@ -56,12 +56,30 @@ void main(){ vec2 u=vUv; vec2 w=vec2(fbm(u,6,3),fbm(u,6,13))-.5; vec2 q=u+w*.11;
   float bil=fbm(u+w*.06,9,71); 
   vec2 s=u+vec2(w.x*.05,0.); s.x+=.012*(vn(u,8,91)-.5)+.004*(vn(u,24,92)-.5); float th=.34*vn2(s,ivec2(48,4),81)+.28*vn2(s+.3,ivec2(110,7),82)+.22*vn2(s+.7,ivec2(230,11),83)+.16*vn2(s+.1,ivec2(400,18),84); th=(th-.5)*1.25+.5;
   o=vec4(clamp((lace-.12)*1.18,0.,1.),bil,th,br); }`, 'foam');
-// 4x4 puffs of spray. r: density, g: thickness used for shading
-export const sprayAtlas = (gl, N = 1024) => bake(gl, N, N, `
-void main(){ vec2 g=floor(vUv*4.), f=fract(vUv*4.)*2.-1.; int id=int(g.x+g.y*4.); vec2 o2=vec2(float(id)*.37,float(id)*.71); vec2 u=vUv*.9+o2;
-  vec2 w=vec2(fbm(u,10,id+3),fbm(u,10,id+90))-.5; float r=length(f*(1.+.0*w))+.0; vec2 p=f+w*.95; float d=length(p);
-  float n=fbm(u+w*.10,16,id+200), m=fbm(u+w*.04,40,id+300); float core=1.-smoothstep(.05,.92,d);
-  float a; if(id<8){ a=core*(.10+1.15*n)-.22*(1.-core); a=smoothstep(.06,1.02,a+.34*(m-.5)); }
-  else if(id<12){ float cl=smoothstep(.30,.78,n+.45*(m-.5)); a=core*cl*1.15; a=smoothstep(.02,1.,a); }
-  else { float s=0.; for(int i=0;i<26;i++){ vec2 c=(r2(ivec2(i,id),4096,7)*2.-1.)*.82; float z=mix(.012,.05,pow(r1(ivec2(i,id+40),4096,9),3.)); vec2 e=(f-c)*vec2(1.,.55); s+=1.-smoothstep(z*.35,z,length(e)); } a=min(s,1.); }
-  a*=1.-smoothstep(.80,.99,length(f)); o=vec4(a,clamp(n*.8+.25*m,0.,1.),0.,1.); }`, 'spray');
+// 4x4 shapes of spray: 8 puffs of mist, 4 jets of water with frayed ends (thrown towards +v), 4 handfuls of drops.
+// r: density, g: thickness, ba: which way the surface of the puff faces, for the light
+export const sprayAtlas = (gl, N = 2048) => {
+  const a = bake(gl, N, N, `
+float cloud(vec2 p,int per,int s){ return fbm(p,per,s); }
+void main(){ vec2 g=floor(vUv*4.), q=fract(vUv*4.), f=q*2.-1.; int id=int(g.x+g.y*4.); float r=length(f), a=0., th=.5;
+  if(id<8){                                                             // mist: billows inside billows, no outline
+    vec2 u=vUv+vec2(float(id)*.13,.0); vec2 w=vec2(fbm(u,12,id+3),fbm(u,12,id+90))-.5, w2=vec2(fbm(u,40,id+13),fbm(u,40,id+70))-.5; vec2 p=f+w*1.05+w2*.22; float d=.84*length(p*vec2(1.,1.+.25*sin(float(id)*2.1)));
+    float n=fbm(u+w*.05,14,id+200), m=fbm(u+w*.03+w2*.01,44,id+300); vec2 c=worley(u+w*.045+w2*.012,20,id+400); float bil=1.-smoothstep(0.,.85,c.x);
+    float core=1.-smoothstep(.02,.88,d); a=core*(.30+1.05*n+.42*(bil-.5))-.24*(1.-core)+.30*(m-.5)*core; a=smoothstep(.10,1.0,a); th=clamp(n*.55+bil*.40+.2*m,0.,1.); }
+  else if(id<12){                                                       // jet: threads of water that part at the end
+    int s=id*17; float x=f.x, y=f.y; float wob=(vn2(q+.13*float(id),ivec2(3,2),s)-.5)*.40*smoothstep(-.8,.9,y); x+=wob;
+    float fan=mix(.50,1.02,smoothstep(-.95,.6,y)), X=x/fan; vec2 w=vec2(fbm(vUv,18,s+1),fbm(vUv,18,s+2))-.5, w2=vec2(fbm(vUv,60,s+3),fbm(vUv,60,s+4))-.5; float X2=X+w.x*.42+w2.x*.16;
+    float t1=vn2(vec2(X2*.5+.5,q.y*.5),ivec2(5,3),s+5), t2=vn2(vec2(X2*.5+.5,q.y*.5),ivec2(12,4),s+6), t3=vn2(vec2(X2*.5+.5,q.y*.5),ivec2(34,7),s+7), tt=t1*.58+t2*.27+t3*.15, up=smoothstep(-.6,.9,y);
+    float top=-.22+1.42*smoothstep(.16,.86,tt)*(1.-.60*X*X), e=top-y+w.y*.80+w2.y*.50; float body=smoothstep(-.12,mix(.40,.85,up),e)*smoothstep(-1.,-.42,y+w.y*.5), side=1.-smoothstep(.36,1.,abs(X)+w2.x*.5+w.x*.4);
+    float cl=fbm(vec2(q.x,q.y*.70)*.25+vUv*.02+w*.05,24,s+8), m=fbm(vUv+w2*.01,80,s+9); a=body*side*(.60+1.05*(cl-.36)+.40*(tt-.5)); a+=(m-.5)*(.55+.9*up)*smoothstep(0.,.35,a); a=smoothstep(.07,mix(.78,.92,up),a);
+    vec2 du=vUv*vec2(1.,.62)+w*.012, dr=worley(du,140,s+11), ds=worley(du+.37,230,s+15); float gr=fbm(vUv,34,s+12), big=smoothstep(.40,.72,vn(du,30,s+13)); float sp=max((1.-smoothstep(.06+.20*big,.14+.26*big,dr.x))*smoothstep(.50,.60,gr),(1.-smoothstep(.12,.26,ds.x))*smoothstep(.53,.62,fbm(vUv+.21,40,s+14))*.8)*smoothstep(-.80,-.10,e)*smoothstep(-.7,-.1,y)*(1.-smoothstep(.60,.98,abs(X))); a=max(a,sp*.85); th=clamp(cl*.75+tt*.40,0.,1.); }
+  else { float s=0.; for(int i=0;i<34;i++){ vec2 c=(r2(ivec2(i,id),4096,7)*2.-1.)*.84; float z=mix(.008,.050,pow(r1(ivec2(i,id+40),4096,9),4.)); vec2 e=(f-c)*vec2(1.,.55); s+=1.-smoothstep(z*.35,z,length(e)); } a=min(s,1.); th=.6; }
+  a*=1.-smoothstep(.78,.985,id<8?r:max(abs(f.x),abs(f.y))); o=vec4(a,th,0.,1.); }`, 'spray');
+  const b = bake(gl, N, N, `
+void main(){ vec4 c=textureLod(uSrc,vUv,0.); vec2 n=vec2(0.); vec2 lo=floor(vUv*4.)/4.+.002, hi=lo+.246;
+  for(int k=0;k<3;k++){ float l=float(k+2), e=exp2(l)*1.1/${N}.; vec2 d=vec2(e,0.);
+    #define T(p) dot(textureLod(uSrc,clamp(p,lo,hi),l).rg,vec2(.75,.55))
+    n+=vec2(T(vUv-d.xy)-T(vUv+d.xy),T(vUv-d.yx)-T(vUv+d.yx))*vec2(.9,1.1).x*(k==0?1.1:(k==1?1.3:1.2)); }
+  n*=1.9; n/=max(1.,length(n)); o=vec4(c.rg,n*.5+.5); }`, 'sprayLight', a);
+  gl.deleteTexture(a); return b;
+};

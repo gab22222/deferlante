@@ -16,20 +16,22 @@ export function createRenderer(canvas, skyImage, opt = {}) {
   const blank = texture(gl, { w: 1, h: 1, ifmt: gl.RGBA8, fmt: gl.RGBA, type: gl.UNSIGNED_BYTE, data: new Uint8Array(4) });
   const dome = createDome(gl, sky, SUN), water = createWater(gl, opt.quality ?? 1), skyPass = createSky(gl), post = createPost(gl); let scene = null, W = 0, H = 0, prev = null;
   const R = {
-    gl, tex, extra: { opaque: [], blend: [], before: [] }, trail: { tex: blank, box: [0, 0, 0, 1] }, shade: { tex: blank, m: new Float32Array(16), on: 0 }, blur: 1, scale: 1, drops: [],
+    gl, tex, extra: { opaque: [], blend: [], before: [] }, trail: { tex: blank, box: [0, 0, 0, 1] }, shade: { tex: blank, m: new Float32Array(16), on: 0 }, blur: 1, sharp: .5, scale: 1, drops: [],
     resize(w, h, samples = 0) { W = w; H = h; canvas.width = w; canvas.height = h; scene?.free(); scene = target(gl, w, h, { depth: true, samples }); post.resize(w, h); prev = null; },
     // cam: {pos, fwd, up, fov}; t: seconds; flow: metres of water gone through the wave
     frame({ cam, t, flow, x0, dt = 1 / 60, vel = [0, 0, 0], fade = 1, debug = 0 }) {
       const asp = W / H, view = M4.view(cam.pos, cam.fwd, cam.up), proj = M4.persp(cam.fov, asp, .25, 9000); proj[8] = cam.sx || 0; proj[9] = cam.sy || 0; const vp = M4.mul(proj, view), inv = M4.inv(vp);
-      const sh = 1 / 48;                                       // shutter time of the speed blur
-      const back = V.sub(cam.pos, V.mul(vel, sh)), v2 = M4.view(back, cam.pf || cam.fwd, cam.pu || cam.up), pvp = M4.mul(proj, v2);
+      const sh = 1 / 66;                                       // shutter time of the speed blur
+      const back = V.sub(cam.pos, V.mul(vel, sh)), v2 = M4.view(back, cam.fwd, cam.up), pvp = M4.mul(proj, v2);
       const u = { uVP: vp, uInv: inv, uCam: cam.pos, uSun: SUN, uSky: sky, uSkyLod: 0, uDome: dome, uRip: tex.rip, uFoam: tex.foam, uSpray: tex.spray, uTime: t, uFlow: flow % 3e4, uX0: x0, uXb: wave.xb, uPower: wave.power, uSeed: wave.seed,
         uTrail: R.trail.tex, uTrailBox: R.trail.box, uShade: R.shade.tex, uShadeM: R.shade.m, uShadeOn: R.shade.on, uDebug: debug, uRight: [view[0], view[4], view[8]], uUp: [view[1], view[5], view[9]], uFwd: cam.fwd, uAspect: asp, uKeep: cam.keep || [0, -99, 0], ...flowOffsets(flow, t) };
       R.extra.before.forEach(f => f(u));
       gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fb); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       R.extra.opaque.forEach(f => f(u)); water.draw(u); skyPass.draw(u); R.extra.blend.forEach(f => f(u));
       scene.resolve();
-      post.draw(scene, { uInv: inv, uPrev: pvp, uCam: cam.pos, uAmt: scene.hdr ? R.blur : 0, uTime: t, uFade: fade, uDrops: R.dropData(), uDropN: R.drops.length }, { fb: null, w: W, h: H });
+      // where the sun stands in the picture, for the rays of light through the spray
+      const sd = V.add(cam.pos, V.mul(SUN, 1000)), sw = vp[3] * sd[0] + vp[7] * sd[1] + vp[11] * sd[2] + vp[15], sx = (vp[0] * sd[0] + vp[4] * sd[1] + vp[8] * sd[2] + vp[12]) / sw * .5 + .5, sy = (vp[1] * sd[0] + vp[5] * sd[1] + vp[9] * sd[2] + vp[13]) / sw * .5 + .5, ray = sw > 0 ? (cam.ray || 0) * Math.max(0, Math.min(1, V.dot(cam.fwd, SUN) * 1.6)) : 0;
+      post.draw(scene, { uRay: [sx, sy, ray, 0], uFoam: tex.foam, uSharp: R.sharp, uInv: inv, uPrev: pvp, uCam: cam.pos, uAmt: scene.hdr ? R.blur : 0, uTime: t, uFade: fade, uDrops: R.dropData(), uDropN: R.drops.length }, { fb: null, w: W, h: H });
     },
     dropData() { const d = new Float32Array(56); R.drops.forEach((p, i) => d.set([p.x, p.y, p.r, p.a], i * 4)); return d; },
     get size() { return [W, H]; }, water, scene: () => scene,

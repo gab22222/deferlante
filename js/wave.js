@@ -135,7 +135,7 @@ float sunSeen(vec3 p){ return sunEdge(sunGap(p)); }
 const cy = b => 7.34 + 1.96 * ss(0, .35, b) + .45 * ss(.35, .62, b) - .2 * ss(.82, 1, b) - 3.4 * ss(1, 1.3, b) - 2.5 * ss(1.3, 1.7, b);
 const cz = b => -.9 + .6 * ss(0, .35, b) + 2.2 * ss(.35, .62, b) + .4 * ss(.62, 1, b) - .3 * ss(1, 1.3, b) + 3 * ss(1.3, 1.7, b);
 export function sunSeen(p) { const L = [SUN[0], SUN[1] * 1.55, SUN[2]]; let z = bend(p[0]) + cz(stage(p[0])), t = Math.max(0, (p[2] - z) / -L[2]), x = p[0] + L[0] * t, b = stage(x); z = bend(x) + cz(b); if (p[2] < z - .4) return 1 - ss(.5, .7, b) * ss(.9, 1.6, cy(b) * size(x) - p[1]) * ss(-2.4, -1.3, p[2] - bend(x)); t = Math.max(0, (p[2] - z) / -L[2]); x = p[0] + L[0] * t; b = stage(x); return ss(-.35 - .03 * t, .35 + .05 * t, p[1] + L[1] * t - cy(b) * size(x)); }
-export const crestHeight = x => cy(stage(x)) * size(x);
+export const crestHeight = x => cy(stage(x)) * size(x), crestDepth = x => bend(x) + cz(stage(x));
 
 // row of the table for a length S along the surface
 export function rowAt(x, S) {

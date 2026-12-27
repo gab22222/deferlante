@@ -22,10 +22,12 @@ Rien à installer ni à compiler : la page se sert telle quelle (WebGL 2, sans b
 - `js/water.js`, `js/sky.js`, `js/spray.js`, `js/trail.js`, `js/post.js`, `js/render.js` : le rendu
 - `js/surfer.js` : le surfeur et sa planche
 - `js/textures.js`, `js/audio.js` : textures et sons, calculés au chargement
-- `assets/sky.webp` : ciel, nuages et îles, reconstitués à partir des rendus 3D d'origine
+- `assets/sky.webp` : ciel, nuages et îles, reconstitués à partir des rendus 3D d'origine (les nuages du côté qu'ils ne montrent pas sont calculés)
 - `assets/surfer.json` : maillage du surfeur
 
 Pour une mise à jour : changer aussi le numéro `?v=` partout dans `index.html`, sinon l'iPhone peut garder d'anciens fichiers quelques minutes.
+
+Pour voir comment un téléphone s'en sort : ouvrir https://gab22222.github.io/deferlante/?mesure (images par seconde, pire délai, taille de l'image).
 
 Pour l'essayer sur un ordinateur : lancer `python3 -m http.server` dans ce dossier, puis ouvrir http://localhost:8000
 

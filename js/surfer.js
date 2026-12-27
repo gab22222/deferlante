@@ -70,8 +70,8 @@ export function solve(p, out) {
 }
 export const newRig = () => ({ R: Array.from({ length: 20 }, eye3), P: REST.map(v => [...v]), front: [0, 0, .20, -62, 0], back: [0, .012, -.56, -84, 0] });
 
-export async function loadSurfer(gl, url) {
-  const txt = atob((await (await fetch(url)).json()).base64), raw = new Uint8Array(txt.length); for (let i = 0; i < raw.length; i++) raw[i] = txt.charCodeAt(i); const buf = raw.buffer, h = new Uint32Array(buf, 0, 4), nv = h[0], ni = h[1], st = h[2];
+export async function loadSurfer(gl, file) {                    // file: the answer to a request already sent
+  const txt = atob((await (await file).json()).base64), raw = new Uint8Array(txt.length); for (let i = 0; i < raw.length; i++) raw[i] = txt.charCodeAt(i); const buf = raw.buffer, h = new Uint32Array(buf, 0, 4), nv = h[0], ni = h[1], st = h[2];
   const vb = gl.createBuffer(), ib = gl.createBuffer(), va = gl.createVertexArray(); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(buf, 16, nv * st), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.SHORT, true, st, 0); gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 1, gl.UNSIGNED_SHORT, false, st, 6); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.BYTE, true, st, 8);
   gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, st, 12); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, false, st, 16); gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, st, 20);
@@ -81,13 +81,13 @@ export async function loadSurfer(gl, url) {
   mat4x3 skin(){ ivec4 j=ivec4(aJ+.5); return bone(j.x)*aW.x+bone(j.y)*aW.y+bone(j.z)*aW.z+bone(j.w)*aW.w; }\n`;
   const P = program(gl, SK + `uniform mat4 uVP; out vec3 vP,vN; out vec4 vC; out float vK; void main(){ mat4x3 m=skin(); vec3 p=m*vec4(aP*1.25,1.); vP=p; vN=mat3(m)*aN; vC=aC; vK=aK; gl_Position=uVP*vec4(p,1.); }`,
     SKY_GLSL + WAVE_GLSL + CREST_GLSL + `in vec3 vP,vN; in vec4 vC; in float vK; out vec4 o; uniform vec3 uCam; uniform float uWet;
-    void main(){ vec3 V=normalize(uCam-vP), N=normalize(vN+vec3(0.,1e-5,0.)); if(!gl_FrontFacing&&!(vK>1.5&&vK<2.5)) N=-N; vec3 a=lin(max(vC.rgb,0.)); float ao=clamp(vC.a,0.,1.), nl=dot(N,uSun), s=mix(.62,1.,sunSeen(vP)); float k=vK; bool skin=k<.5, hair=k>1.5&&k<2.5, board=k>3.5;
+    void main(){ vec3 V=normalize(uCam-vP), N=normalize(vN+vec3(0.,1e-5,0.)); if(!gl_FrontFacing&&!(vK>1.5&&vK<2.5)) N=-N; vec3 a=lin(max(vC.rgb,0.)); float ao=clamp(vC.a,0.,1.), nl=dot(N,uSun), s=mix(.62,1.,sunSeen(vP)); float k=vK; bool skin=k<.5, hair=k>1.5&&k<2.5, board=k>3.5; if(skin) a*=vec3(.86,.68,.55); if(hair) a=mix(a,vec3(.42,.27,.105),.55)*vec3(.92,.78,.62);
       float wrap=skin?.22:(hair?.35:.05); float d=clamp((nl+wrap)/(1.+wrap),0.,1.); vec3 sun=vec3(1.,.82,.60)*1.38; vec3 sky=mix(vec3(.045,.115,.155),vec3(.20,.28,.42),N.y*.5+.5); vec3 warm=vec3(.60,.48,.34)*pow(clamp(dot(N,normalize(vec3(uSun.x,.12,uSun.z)))*.5+.5,0.,1.),2.);
-      vec3 key=normalize(V+vec3(0.,.55,0.)+.5*uSun); vec3 c=a*(vec3(1.,.80,.60)*.50*clamp(dot(N,key)*.8+.2,0.,1.)*ao+sun*d*s*mix(.72,1.,ao)+(sky+warm*.30*mix(.45,1.,s))*ao);
+      vec3 key=normalize(V+vec3(0.,.55,0.)+.5*uSun); vec3 c=a*(vec3(1.,.80,.60)*(skin?.30:.42)*clamp(dot(N,key),0.,1.)*ao*ao+sun*d*s*mix(.72,1.,ao)*(skin?1.22:1.)+(sky+warm*.30*mix(.45,1.,s))*ao);
       if(board) c*=.80;
       if(skin){ float t=clamp((nl+.45)/1.45,0.,1.)-d; c+=a*vec3(.62,.17,.07)*max(t,0.)*s; }
       float nv=max(dot(N,V),0.), rim=pow(1.-nv,3.); vec3 H=normalize(V+uSun); float gl=board?90.:(hair?26.:34.), sp=pow(max(dot(N,H),0.),gl)*(board?.30:(hair?.2:.16*uWet)); c+=vec3(1.,.88,.70)*sp*1.5*s*ao;
-      vec3 R=reflect(-V,N); c+=skyEnv(vec3(R.x,abs(R.y)*.8+.1,R.z),5.)*(board?.04+.55*pow(1.-nv,5.):(.02+.30*rim)*uWet*ao)*1.0; float back=pow(max(dot(-V,uSun),0.),3.); c+=vec3(1.,.80,.55)*rim*back*s*.9*ao;
+      vec3 R=reflect(-V,N); c+=skyEnv(vec3(R.x,abs(R.y)*.8+.1,R.z),5.)*(board?.04+.55*pow(1.-nv,5.):(.02+.30*rim)*uWet*ao)*1.0; float back=pow(max(dot(-V,uSun),0.),3.); c+=vec3(1.,.80,.55)*rim*back*s*(hair?.35:.9)*ao;
       o=vec4(c,-distance(uCam,vP)); }`, 'surfer');
   const S = program(gl, SK + `uniform mat4 uM; void main(){ gl_Position=uM*vec4(skin()*vec4(aP*1.25,1.),1.); }`, `out vec4 o; void main(){ o=vec4(1.); }`, 'shade');
   const SZ = 256, stx = texture(gl, { w: SZ, h: SZ, ifmt: gl.RGBA8, fmt: gl.RGBA, type: gl.UNSIGNED_BYTE, mips: false }), sfb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, sfb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, stx, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);

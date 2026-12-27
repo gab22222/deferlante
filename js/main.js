@@ -8,38 +8,59 @@ import { createGame } from './game.js';
 
 const $ = id => document.getElementById(id), root = document.body, canvas = $('sea'), nf = new Intl.NumberFormat('fr-FR'), dec = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('deferlante.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('deferlante.' + k, JSON.stringify(v)); } catch { } } };
-let game, R, audio = createAudio(), paused = false, best = store.get('record', 0), rides = store.get('rides', 0), scale = 1, raf = 0, last = 0;
+let game, R, audio = createAudio(), paused = false, best = store.get('record', 0), rides = store.get('rides', 0), raf = 0, last = 0;
+const ask = new URLSearchParams(location.search), still = ask.has('arret'), touch = matchMedia('(pointer:coarse)').matches, MOST = touch ? 2.6e6 : 3.2e6; let area = 1.55e6;       // number of pixels drawn
 const screen_ = s => { root.dataset.screen = s; };
 const progress = v => { $('bar').style.width = Math.round(v * 100) + '%'; };
 
 async function boot() {
   try {
-    const img = new Image(); img.src = 'assets/sky.webp'; progress(.15); await img.decode(); progress(.55); await new Promise(r => setTimeout(r, 30));
-    const touch = matchMedia('(pointer:coarse)').matches; R = createRenderer(canvas, img, { quality: touch ? .85 : 1 }); if (!R) return fail("Ce navigateur ne sait pas afficher la 3D (WebGL 2). Sur iPhone, il faut iOS 15 ou plus récent.");
-    progress(.8); const surfer = await loadSurfer(R.gl, 'assets/surfer.json'), spray = createSpray(R.gl, R), trail = createTrail(R.gl); R.trail = trail; R.shade = surfer.shade; let camVel = [0, 0, 0];
+    const img = new Image(), body = fetch('assets/surfer.json'); body.catch(() => { }); img.src = 'assets/sky.webp?v=3'; progress(.15); await img.decode(); progress(.55); await new Promise(r => setTimeout(r, 30));
+    R = createRenderer(canvas, img, { quality: touch ? .85 : 1 }); if (!R) return fail("Ce navigateur ne sait pas afficher la 3D (WebGL 2). Sur iPhone, il faut iOS 15 ou plus récent.");
+    progress(.8); const surfer = await loadSurfer(R.gl, body), spray = createSpray(R.gl, R), trail = createTrail(R.gl); R.trail = trail; R.shade = surfer.shade; let camVel = [0, 0, 0];
     R.extra.before.push(() => surfer.drawShade()); R.extra.opaque.push(u => surfer.draw(u)); R.extra.blend.push(u => spray.draw(u, camVel));
-    game = createGame({ surfer, spray, trail, renderer: R, audio, on: hud }); game.vel = v => { camVel = v; }; resize(); progress(1); screen_('title'); showBest(); window.jeu = { game, R, spray, surfer, trail, frame, resize, tick, hud };
-    if (!new URLSearchParams(location.search).has('arret')) raf = requestAnimationFrame(loop); performance.mark?.('pret'); document.dispatchEvent(new Event('pret'));
+    game = createGame({ surfer, spray, trail, renderer: R, audio, on: hud }); game.vel = v => { camVel = v; }; resize(); progress(.9); if (!still) { await new Promise(r => setTimeout(r, 30)); gauge(); } progress(1); screen_('title'); showBest(); window.jeu = { game, R, spray, surfer, trail, frame, resize, tick, hud };
+    if (!still) raf = requestAnimationFrame(loop); performance.mark?.('pret'); document.dispatchEvent(new Event('pret'));
   } catch (e) { console.error(e); fail("Le jeu n'a pas pu se charger. Recharge la page pour réessayer."); }
 }
 function fail(t) { $('loadText').textContent = t; $('bar').parentElement.hidden = true; }
 
 // ---- size of the picture: as sharp as the phone can draw smoothly
 function resize() {
-  const w = Math.max(innerWidth, 1), h = Math.max(innerHeight, 1), dpr = Math.min(devicePixelRatio || 1, 3), most = 1.55e6, k = Math.max(Math.min(dpr, Math.sqrt(most / (w * h))) * scale, 240 / Math.min(w, h)), W = Math.round(w * k / 2) * 2, H = Math.round(h * k / 2) * 2;
+  const w = Math.max(innerWidth, 1), h = Math.max(innerHeight, 1), dpr = Math.min(devicePixelRatio || 1, 3), k = Math.max(Math.min(dpr, Math.sqrt(area / (w * h))), 240 / Math.min(w, h)), W = Math.round(w * k / 2) * 2, H = Math.round(h * k / 2) * 2;
   if (!R) return; if (R.size[0] !== W || R.size[1] !== H) R.resize(W, H); if (game) game.portrait = h > w * 1.05; root.classList.toggle('portrait', h > w);
 }
-let slow = 0, fast = 0, warm = 0, acc = 0, cnt = 0, was = null, held = false;
+const full = () => innerWidth * innerHeight * Math.min(devicePixelRatio || 1, 3) ** 2, top = () => Math.min(MOST, full());
+// before the first picture is shown, a few are drawn out of sight, small then large, to learn how fast this phone is
+let speed = null;
+function gauge() {
+  const gl = R.gl, px = new Uint8Array(4), f = game.frame(), run = n => { const t = performance.now(); for (let i = 0; i < n; i++) R.frame({ ...f, dt: 1 / 60 }); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return (performance.now() - t) / n; };
+  const at = (a, n) => { area = a; resize(); let m = run(1); if (m > 120) return m; m = 1e9; for (let i = 0; i < 3; i++) m = Math.min(m, run(n)); return m; }, all = top(), big = Math.min(all, 1.4e6), small = Math.min(all * .4, .4e6);
+  try { for (let i = 0; i < 40; i++) game.step(1 / 60); at(big, 2); const t1 = at(small, 3), t2 = at(big, 3), b = Math.max((t2 - t1) / (big - small), 1e-9), a = Math.max(t1 - b * small, .1), goal = 9.5; area = Math.min(all, Math.max(.5e6, (goal - a) / b)); if (t1 > 9) game.load = .65; speed = { a, b: b * 1e6 }; } catch { area = Math.min(all, 1.2e6); }
+  game.menu(); resize();
+}
+// while playing: pictures that arrive late make the picture a little smaller, a long smooth stretch makes it sharper again
+let warm = 0, calm = 0, win = [], tried = null, held = false, cap = Infinity, late = 0;
 function adapt(ms) {
-  if (++warm < 40 || ms > 200) return; acc += ms; if (++cnt < 30) return; const m = acc / cnt; acc = cnt = 0;
-  if (was) {                                                   // fewer pixels but still 30 images a second: the phone holds that pace itself (low power mode), so the sharp picture comes back
-    const w = was; was = null; if (Math.abs(m - 33.3) < 1.4 && Math.abs(w.m - 33.3) < 1.4) { held = true; scale = w.scale; game.load = w.load; slow = 0; warm = 0; resize(); return; }
+  if (++warm < 25 || ms > 250) return; win.push(ms); if (win.length < 45) return; const o = win.slice().sort((a, b) => a - b), mid = o[22], base = held ? 33.4 : 16.7; late = win.filter(v => v > base * 1.45).length / 45; win = [];
+  const set = a => { area = Math.max(.42e6, Math.min(top(), a)); warm = 0; calm = 0; resize(); };
+  if (tried) {                                                 // did the last change help?
+    const t = tried; tried = null; if (t.up) { if (late > .08) { cap = t.area; set(t.area); return; } }
+    else if (Math.abs(mid - 33.3) < 1.6 && Math.abs(t.mid - 33.3) < 1.6) { held = true; game.load = t.load; set(t.area); return; }       // fewer pixels but still 30 pictures a second: the phone holds that pace itself (low power mode)
   }
-  if (m > (held ? 40 : 22)) { slow++; fast = 0; } else if (m < (held ? 34.6 : 17.6)) { fast++; slow = 0; } else slow = fast = 0;
-  if (slow >= 2 && scale > .5) { was = { m, scale, load: game.load }; scale = Math.max(.5, scale * (m > 34 ? .74 : .82)); game.load = scale < .7 ? .6 : .8; slow = 0; warm = 0; resize(); } else if (fast >= 14 && scale < 1 && !adapt.done) { scale = Math.min(1, scale * 1.1); fast = 0; warm = 0; adapt.done = scale > .95; resize(); }
+  if (late > .14) { if (area <= .43e6) return; tried = { area, mid, load: game.load }; if (area < .8e6) game.load = .7; set(area * (late > .5 ? .72 : .86)); }
+  else if (late < .03 && ++calm >= 9 && area < Math.min(top(), cap) * .98 && !(speed && speed.a + speed.b * area * 1.14e-6 > 13)) { tried = { area, up: 1 }; set(Math.min(area * 1.14, cap)); }
 }
 function frame(dt) { game.step(dt); const f = game.frame(); game.vel(f.cam ? game.cam.vel : [0, 0, 0]); R.frame({ ...f, dt }); }
-function loop(now) { raf = requestAnimationFrame(loop); const ms = Math.min(250, now - last); last = now; if (paused || document.hidden) return; frame(ms / 1000); adapt(ms); tick(); }
+// time moves by whole beats of the screen, so that a clock that trembles does not make the picture tremble
+let beat = 16.67, debt = 0; const beats = [];
+function steady(ms) {
+  if (ms > 5 && ms < 45) { beats.push(ms); if (beats.length > 40) { const o = beats.slice().sort((a, b) => a - b), m = o[10]; beats.length = 0; beat += (m - beat) * (Math.abs(m - beat) > 2 ? 1 : .25); } }
+  if (ms > 100) { debt = 0; return ms; } const n = Math.max(1, Math.round((ms + debt * .5) / beat)); let d = n * beat; debt += ms - d; const c = Math.max(-.06 * beat, Math.min(.06 * beat, debt * .08)); d += c; debt -= c; if (Math.abs(debt) > beat * 1.6) { d += debt; debt = 0; } return Math.max(d, 1);
+}
+function loop(now) { raf = requestAnimationFrame(loop); const ms = Math.min(250, now - last); last = now; if (paused || document.hidden) return; frame(steady(ms) / 1000); adapt(ms); tick(); if (meter) meter(ms); }
+// ?mesure shows how the phone copes
+let meter = null; if (ask.has('mesure')) { const e = document.createElement('div'); e.id = 'meter'; e.style.cssText = 'position:fixed;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9;font:500 13px/1.3 Kanit,sans-serif;color:#fff;background:rgba(3,24,40,.62);padding:4px 10px;border-radius:9px;pointer-events:none;white-space:pre'; root.append(e); let n = 0, sum = 0, worst = 0; meter = ms => { n++; sum += ms; worst = Math.max(worst, ms); if (n < 60) return; e.textContent = `${(1000 * n / sum).toFixed(0)} images/s · pire ${worst.toFixed(0)} ms · ${R.size.join(' × ')}` + (speed ? ` · ${(speed.a + speed.b * area / 1e6).toFixed(1)} ms` : ''); n = sum = worst = 0; }; }
 
 // ---- score, tricks, messages
 let shownScore = -1, shownV = -1, hint = '', hintT = 0;
@@ -81,6 +102,6 @@ const showSound = off => { root.dataset.sound = off ? 'off' : 'on'; for (const b
 function toggleSound() { const off = root.dataset.sound !== 'off'; audio.unlock(); audio.mute(off); store.set('muet', off); showSound(off); }
 if (store.get('muet', false)) { audio.mute(true); showSound(true); }
 $('go').onclick = start; $('again').onclick = start; $('resume').onclick = () => pause(false); $('quit').onclick = () => { paused = false; audio.hush(false); game.menu(); showBest(); screen_('title'); }; $('home').onclick = () => { game.menu(); showBest(); screen_('title'); }; $('pause').onclick = () => pause(true); for (const b of document.querySelectorAll('.snd')) b.onclick = toggleSound;
-addEventListener('resize', () => { resize(); setTimeout(resize, 250); }); addEventListener('orientationchange', () => setTimeout(resize, 300)); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(true); audio.hush(true); } else if (!paused) audio.hush(false); last = performance.now(); });
+addEventListener('resize', () => { resize(); setTimeout(resize, 250); }); addEventListener('orientationchange', () => setTimeout(resize, 300)); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(true); audio.hush(true); } else if (!paused) audio.hush(false); last = performance.now(); warm = 0; win = []; });
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (performance.now() > 20000) return location.reload(); cancelAnimationFrame(raf); screen_('load'); fail('L’image s’est coupée. Recharge la page pour reprendre.'); });
 boot();
