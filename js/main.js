@@ -11,18 +11,18 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('deferl
 let game, R, audio = createAudio(), paused = false, best = store.get('record', 0), rides = store.get('rides', 0), raf = 0, last = 0;
 const ask = new URLSearchParams(location.search), still = ask.has('arret'), touch = matchMedia('(pointer:coarse)').matches, MOST = touch ? 2.6e6 : 3.2e6; let area = 1.55e6;       // number of pixels drawn
 const screen_ = s => { root.dataset.screen = s; };
-const progress = v => { $('bar').style.width = Math.round(v * 100) + '%'; };
+const stamp = k => performance.mark?.(k), progress = v => { $('bar').style.width = Math.round(v * 100) + '%'; };
 
 async function boot() {
   try {
-    const img = new Image(), body = fetch('assets/surfer.json'), rest = ms => new Promise(r => setTimeout(r, ms)); body.catch(() => { }); img.src = 'assets/sky.webp?v=4'; const seen = img.decode(); seen.catch(() => { }); progress(.08); await rest(20);
+    const img = new Image(), body = fetch('assets/surfer.json'), rest = ms => new Promise(r => setTimeout(r, ms)); body.catch(() => { }); img.src = 'assets/sky.webp?v=5'; const seen = img.decode(); seen.catch(() => { }); progress(.08); await rest(20);
     R = createRenderer(canvas, null, { quality: touch ? .85 : 1 }); if (!R) return fail("Ce navigateur ne sait pas afficher la 3D (WebGL 2). Sur iPhone, il faut iOS 15 ou plus récent.");
     // while the graphics chip prepares its programs, the rest is read and worked out
-    const coming = loadSurfer(R.gl, body), spray = createSpray(R.gl), trail = createTrail(R.gl); coming.catch(() => { }); progress(.2); await rest(0); R.ripples(); progress(.35); await seen; const surfer = await coming;
-    for (let i = 0; i < 400; i++) { const c = R.ready(); progress(.4 + .4 * c); if (c === 1) break; await rest(25); } R.load(img); progress(.88); R.trail = trail; R.shade = surfer.shade; let camVel = [0, 0, 0];
+    const coming = loadSurfer(R.gl, body), spray = createSpray(R.gl), trail = createTrail(R.gl); coming.catch(() => { }); progress(.2); await rest(0); stamp('programmes'); R.ripples(); progress(.35); stamp('rides'); await seen; const surfer = await coming;
+    for (let i = 0; i < 400; i++) { const c = R.ready(); progress(.4 + .4 * c); if (c === 1) break; await rest(25); } stamp('compiles'); R.load(img); progress(.88); stamp('peint'); R.trail = trail; R.shade = surfer.shade; let camVel = [0, 0, 0];
     R.extra.before.push(() => surfer.drawShade()); R.extra.opaque.push(u => surfer.draw(u)); R.extra.blend.push(u => spray.draw(u, camVel));
-    game = createGame({ surfer, spray, trail, renderer: R, audio, on: hud }); game.vel = v => { camVel = v; }; resize(); if (!still) { await rest(30); gauge(); } progress(1); screen_('title'); showBest(); window.jeu = { game, R, spray, surfer, trail, frame, resize, tick, hud };
-    if (!still) raf = requestAnimationFrame(loop); performance.mark?.('pret'); document.dispatchEvent(new Event('pret'));
+    game = createGame({ surfer, spray, trail, renderer: R, audio, on: hud }); game.vel = v => { camVel = v; }; resize(); if (!still) { await rest(30); gauge(); stamp('jauge'); } progress(1); screen_('title'); showBest(); window.jeu = { game, R, spray, surfer, trail, frame, resize, tick, hud };
+    if (!still) raf = requestAnimationFrame(loop); stamp('pret'); document.dispatchEvent(new Event('pret'));
   } catch (e) { console.error(e); fail("Le jeu n'a pas pu se charger. Recharge la page pour réessayer."); }
 }
 function fail(t) { $('loadText').textContent = t; $('bar').parentElement.hidden = true; }
@@ -38,7 +38,7 @@ let speed = null;
 function gauge() {
   const gl = R.gl, px = new Uint8Array(4), f = game.frame(), run = n => { const t = performance.now(); for (let i = 0; i < n; i++) R.frame({ ...f, dt: 1 / 60 }); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return (performance.now() - t) / n; };
   const at = (a, n) => { area = a; resize(); let m = run(1); if (m > 120) return m; m = 1e9; for (let i = 0; i < 3; i++) m = Math.min(m, run(n)); return m; }, all = top(), big = Math.min(all, 1.4e6), small = Math.min(all * .4, .4e6);
-  try { for (let i = 0; i < 40; i++) game.step(1 / 60); area = small; resize(); for (const x of [1, -1]) R.frame({ ...f, cam: { ...f.cam, fwd: [x * .97, .05, -.2] } }); at(big, 2); const t1 = at(small, 3), t2 = at(big, 3), b = Math.max((t2 - t1) / (big - small), 1e-9), a = Math.max(t1 - b * small, .1), goal = 9.5; area = Math.min(all, Math.max(.5e6, (goal - a) / b)); if (t1 > 9) game.load = .65; speed = { a, b: b * 1e6 }; } catch { area = Math.min(all, 1.2e6); }
+  try { for (let i = 0; i < 40; i++) game.step(1 / 60); area = small; resize(); for (const x of [1, -1]) R.frame({ ...f, cam: { ...f.cam, fwd: [x * .97, .05, -.2] } }); at(big, 2); const t1 = at(small, 3), t2 = at(big, 3), b = Math.max((t2 - t1) / (big - small), 1e-9), a = Math.max(t1 - b * small, .1), goal = 11; area = Math.min(all, Math.max(.5e6, (goal - a) / b)); if (t1 > 9) game.load = .65; speed = { a, b: b * 1e6 }; } catch { area = Math.min(all, 1.2e6); }
   game.menu(); resize();
 }
 // while playing: pictures that arrive late make the picture a little smaller, a long smooth stretch makes it sharper again
@@ -51,7 +51,7 @@ function adapt(ms) {
     else if (Math.abs(mid - 33.3) < 1.6 && Math.abs(t.mid - 33.3) < 1.6) { held = true; game.load = t.load; set(t.area); return; }       // fewer pixels but still 30 pictures a second: the phone holds that pace itself (low power mode)
   }
   if (late > .14) { if (area <= .43e6) return; tried = { area, mid, load: game.load }; if (area < .8e6) game.load = .7; set(area * (late > .5 ? .72 : .86)); }
-  else if (late < .03 && ++calm >= 9 && area < Math.min(top(), cap) * .98 && !(speed && speed.a + speed.b * area * 1.14e-6 > 13)) { tried = { area, up: 1 }; set(Math.min(area * 1.14, cap)); }
+  else if (late < .03 && ++calm >= 9 && area < Math.min(top(), cap) * .98 && !(speed && speed.a + speed.b * area * 1.14e-6 > 14.5)) { tried = { area, up: 1 }; set(Math.min(area * 1.14, cap)); }
 }
 function frame(dt) { game.step(dt); const f = game.frame(); game.vel(f.cam ? game.cam.vel : [0, 0, 0]); R.frame({ ...f, dt }); }
 // time moves by whole beats of the screen, so that a clock that trembles does not make the picture tremble

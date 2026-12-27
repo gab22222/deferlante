@@ -48,7 +48,7 @@ export function createSpray(gl) {
     wave(dt, x, load = 1) {
       const every = (i, rate, f) => { acc[i] += rate * load * dt; let n = Math.min(60, acc[i] | 0); acc[i] -= n; while (n-- > 0) f(); }, xb = wave.xb;
       every(0, 175, () => {                                    // the wind lifts the crest and blows it back: a thin veil far along, a thick curtain near the curl
-        const near = Math.random() < .64, px = near ? xb + rnd(-40, 6) : x + rnd(-75, 60), b = stage(px); if (b > 1.12 || Math.random() > (b - .27) * 2.6) return; const q = at(px, TIP + rnd(-2, 7)), f = Math.min(1, (b - .25) * 1.8), J = [rnd(-1, 1.5), rnd(2, 6.2) * (.6 + f * .7), rnd(4, 11)];
+        const near = Math.random() < .64, px = near ? xb + rnd(-40, 6) : x + rnd(-75, 60), b = stage(px); if (b > 1.12 || Math.random() > (b - .27) * 2.6) return; const q = at(px, TIP + rnd(-2, 7)), f = Math.min(1, (b - .25) * 1.8), J = [rnd(-1, 1.5), rnd(2, 6.2) * (.6 + f * .7), rnd(1.5, 8)];
         if (Math.random() < .34) S.jet([px, q.y + .15, q.z - .1], [0, 0, -FLOW * .9], J, { n: 2, s: rnd(1, 2.3) * (.6 + .6 * f), a: rnd(.35, .75) * (.5 + .5 * f), life: rnd(.8, 1.6), drag: 1.3, drops: .3, sun: 1 });
         else S.emit([px, q.y + .3, q.z - .3], [J[0], J[1] * .9, J[2] - FLOW * .9], { life: rnd(1.4, 3.2), s0: rnd(.5, 1.1), s1: (near ? rnd(3.2, 7.6) : rnd(2.6, 5.6)) * (.62 + .6 * f), a: (near ? rnd(.34, .72) : rnd(.22, .5)) * (.45 + f * .7), drag: 1.2, sun: 1, long: 1.6 });
       });
