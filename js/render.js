@@ -33,9 +33,8 @@ export function createRenderer(canvas, skyImage, opt = {}) {
       scene.resolve();
       // where the sun stands in the picture, for the rays of light through the spray
       const sd = V.add(cam.pos, V.mul(SUN, 1000)), sw = vp[3] * sd[0] + vp[7] * sd[1] + vp[11] * sd[2] + vp[15], sx = (vp[0] * sd[0] + vp[4] * sd[1] + vp[8] * sd[2] + vp[12]) / sw * .5 + .5, sy = (vp[1] * sd[0] + vp[5] * sd[1] + vp[9] * sd[2] + vp[13]) / sw * .5 + .5, ray = sw > 0 ? (cam.ray || 0) * Math.max(0, Math.min(1, V.dot(cam.fwd, SUN) * 1.6)) : 0;
-      post.draw(scene, { uRay: [sx, sy, ray, 0], uFoam: tex.foam, uSharp: R.sharp, uInv: inv, uPrev: pvp, uCam: cam.pos, uAmt: scene.hdr ? R.blur : 0, uTime: t, uFade: fade, uDrops: R.dropData(), uDropN: R.drops.length }, { fb: null, w: W, h: H });
+      post.draw(scene, { uRay: [sx, sy, ray, 0], uFoam: tex.foam, uSharp: R.sharp, uInv: inv, uPrev: pvp, uCam: cam.pos, uAmt: scene.hdr ? R.blur : 0, uTime: t, uFade: fade, drops: R.drops }, { fb: null, w: W, h: H });
     },
-    dropData() { const d = new Float32Array(56); R.drops.forEach((p, i) => d.set([p.x, p.y, p.r, p.a], i * 4)); return d; },
     get size() { return [W, H]; }, water, scene: () => scene,
   };
   if (skyImage) R.load(skyImage); return R;
