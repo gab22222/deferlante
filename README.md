@@ -6,7 +6,7 @@ Un jeu de surf en 3D à jouer d'un pouce dans Safari, sur iPhone : https://gab22
 
 - Glisser à droite : remonter la vague. À gauche : redescendre.
 - Prendre de la vitesse en bas, puis remonter à fond : décoller.
-- En l'air, glisser pour tourner, puis relâcher avant de toucher l'eau.
+- En l'air : glisser vers le bas pour un backflip, vers le haut pour un frontflip, sur les côtés pour tourner. Un petit coup suffit pour un salto ; en gardant le doigt appuyé, le surfeur en fait deux s'il en a le temps.
 - Glisser vers le bas : freiner et laisser le tube rattraper le surfeur.
 
 Au clavier : les flèches ou ZQSD, P ou Échap pour la pause, M pour couper le son.

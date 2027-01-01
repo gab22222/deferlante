@@ -17,7 +17,7 @@ vec4 lut(sampler2D s,float b,int r){ float k=clamp(b,0.,1.7)/1.7*${NB - 1}.; int
 float sn(vec2 p,float kx,float ky,float f){ return sin(p.x*kx+p.y*ky+f); }
 float swell(vec2 p,out float line){ float h=0.; line=0.; float off=1.-smoothstep(-74.,-20.,p.y), ins=smoothstep(56.,76.,p.y);
   if(off>0.){ float a=.42*sn(p,.0117,.0061,1.3)+.30*sn(p,-.0071,.0143,4.1)+.24*sn(p,.0263,.0092,2.2)+.15*sn(p,.047,-.019,.5), b=.5+.15*sn(p,.031,.017,.7)+.13*sn(p,-.023,.029,2.9)+.11*sn(p,.063,-.011,5.1)+.08*sn(p,.012,.047,3.3);
-    float q=(p.y+14.*a+20.*(b-.5))/56.+.1; float s=.5+.5*cos(6.28318*q); float k=off*(.30+1.45*b)*mix(1.,.40,1.-smoothstep(-2600.,-400.,p.y)); h+=k*(pow(s,2.6)*5.0-1.25); line=-k*pow(s,3.); }
+    float q=(p.y+14.*a+20.*(b-.5))/56.+.1; float s=.5+.5*cos(6.28318*q); float k=off*(.30+1.45*b)*mix(1.,.40,1.-smoothstep(-2600.,-400.,p.y)); h+=k*(pow(s,2.6)*6.6-1.6); line=-k*pow(s,3.); }
   if(ins>0.){ float a=.55*sn(p,.0151,.0107,.3)+.45*sn(p,-.0262,.0061,1.9), b=.5+.20*sn(p,.0446,.0082,2.2)+.15*sn(p,-.0713,.0051,.9)+.12*sn(p,.019,-.012,4.4); float q=fract((p.y-70.+7.*a+4.*(b-.5))/47.); float w=smoothstep(.32,.62,b*.6+.2+.1*a);
     float s=smoothstep(.0,.80,q)*(1.-smoothstep(.88,.985,q)); h+=ins*s*s*1.75*w*(1.-smoothstep(260.,420.,p.y)); line=ins*w*(q+.001); }
   return h; }
@@ -36,7 +36,7 @@ void main(){
   vec3 p=P.xyz, Tx=B.xyz-A.xyz, Ts; float ln=0.; vec4 d=vec4(-1.,0.,40.,40.); if(r>=0&&r<NT) d=lut(uLutD,b,r); Ts=vec3(0.,d.y*h,d.x);
   if(p.z<-20.||p.z>56.){ float l; float h0=swell(p.xz,ln); Tx.y+=(swell(p.xz+vec2(e,0.),l)-h0)*2.; Ts.y+=(swell(p.xz-vec2(0.,1.),l)-h0)*max(0.,-d.x); p.y+=h0; }
   Tx=normalize(Tx); Ts=normalize(Ts); vec3 N=normalize(cross(Tx,Ts));
-  float face=smoothstep(${ROW[3]}.,${ROW[5]}.,rr)*(1.-smoothstep(${ROW[17]}.,${ROW[18]}.,rr)), lip=smoothstep(${ROW[7]}.,${ROW[9]}.,rr)*(1.-smoothstep(${ROW[14]}.,${ROW[16]}.,rr))*smoothstep(.3,.6,b);
+  float face=smoothstep(${ROW[3]}.,${ROW[5]}.,rr)*(1.-.75*smoothstep(${ROW[13]}.,${ROW[16]}.,rr))*(1.-smoothstep(${ROW[17]}.,${ROW[18]}.,rr)), lip=smoothstep(${ROW[7]}.,${ROW[9]}.,rr)*(1.-smoothstep(${ROW[13]}.,${ROW[15]}.,rr))*smoothstep(.3,.6,b);
   float calm=mix(1.,.34,face)*mix(1.,.12,lip); vec2 q=vec2(x,S);
   float dz=r<0?1.7-.11*rr:(r>=NT-1?3.3*pow(1.125,max(0.,rr-float(NT)-71.)):abs(lut(uLutP,b,r+1).w-P.w)), step_=max(max(dx*2./(uCols-1.),.22),dz*.8), lod=log2(step_/(46./512.));
   float dist=length(p-uCam);
@@ -48,7 +48,8 @@ void main(){
   float torn=smoothstep(TIP-16.,TIP-5.,rr)*(1.-smoothstep(TIP+8.,TIP+22.,rr))*smoothstep(.55,.82,b)*(1.-smoothstep(1.02,1.12,b)); if(torn>.01){ float M=abs(P.w-lut(uLutP,b,int(TIP)).w)-uFlow; p+=N*(smoothstep(-2.5,2.5,rr-TIP)*2.-1.)*torn*((textureLod(uFoam,vec2(x/7.3,M/11.),3.).g-.47)*1.25+(textureLod(uFoam,vec2(x/2.6+.3,M/4.3),3.).g-.47)*.55); }      // lumps of falling water, the same on both faces of the sheet
   if(ln>0.){ float n=textureLod(uFoam,p.xz/9.,max(2.,log2(dx*228./(uCols-1.)*65.)+.6)).g; p.y+=smoothstep(.5,.9,ln)*(n-.35)*.9; }
   vP=p; vN=N; vTx=Tx; vTs=Ts; vA=vec4(x,S,b,rr); vB=vec4(d.z,c0.w,ln,h); vC=vec3(calm,ww,r>=0&&r<NT?d.w:40.); gl_Position=uVP*vec4(p,1.);
-  vS=vec3(sunGap(p),abs(P.w-lut(uLutP,b,int(TIP)).w));                                                                                   // what changes slowly is worked out here, once per point of the mesh
+  vS=vec3(sunGap(p),abs(P.w-lut(uLutP,b,int(TIP)).w));
+  if(p.z<-14.){ float l, g=9., h0=p.y; vec3 L=uSun*vec3(1.,.92,1.); for(int i=0;i<4;i++){ float t=5.+float(i*i)*3.6+float(i)*2.5; vec2 a=p.xz+L.xz*t; g=min(g,h0+L.y*t-swell(a,l)+.25); } if(g<vS.x) vS.xy=vec2(g*1.1,8.); }      // each swell throws its shadow on the water in front of it                                                                                   // what changes slowly is worked out here, once per point of the mesh
   { float M=S-uFlow; vG=vec3(textureLod(uFoam,q/vec2(118.,150.)+vec2(0.,-uFlow/150.),max(1.,log2(step_*8.7))).a,.49,0.); if(face>0.) vG.yz=vec2(textureLod(uFoam,vec2(x/61.,(S-uFlow*.8)/170.)+.6,max(1.,log2(step_*16.8))).g,textureLod(uFoam,vec2(x/41.+.022*sin(M*.031+x*.09),M/340.)+.4,max(1.,log2(step_*25.))).g); vU=(uShadeM*vec4(p,1.)).xy*.5+.5; }
   { vec3 L=p-uCam; float l=length(L); vec3 hd=normalize(vec3(L.x/l,.012,L.z/l)); float w=max(dot(hd,SUNH),0.); w*=w; vH=vec4(mix(vec3(.022,.098,.150),skyBlur(hd,0.)*.70,.35+.4*w*w),1.-exp(-pow(l/2300.,1.35))); }
 }`;
@@ -79,22 +80,22 @@ void main(){
   float up=Ng.y*.5+.5; vec3 body=vec3(.0003,.0172,.0350)*mix(.62,1.45,up)*mix(.66,1.42,gust)*bump;
   float hol=smoothstep(-.16,.05,a.z+.34*c.z), open=smoothstep(.35,.9,calm), behind=step(float(NT)-20.,r); float direct=seen*smoothstep(-.15,.55,NLg)*mix(1.,mix(mix(.72,.46,behind),1.06,hol),open), sh=max(dot(-V,SUNH),0.);
   body+=mix(vec3(.0012,.050,.064),vec3(.0045,.033,.048),sh*sqrt(sh))*direct*mix(.74,1.28,gust)*bump*(1.+.35*step(float(NT),r));
-  if(onLut>0.){ float tk=thk*mix(.80,1.30,smoothstep(3.,13.,thk)), sheet=max(vC.z,0.); body+=mix(vec3(.030,.160,.188),vec3(.080,.168,.180),g2)*exp(-vec3(1.25,.143,.119)*tk)*phase*mix(1.,exp(-sheet*.20),outer)*bump; if(outer>0.) body+=vec3(.024,.165,.128)*exp(-vec3(1.1,.26,.24)*sheet)*outer*(.35+.65*seen)*bump; }
+  if(onLut>0.){ float tk=thk*mix(.80,1.30,smoothstep(3.,13.,thk)), sheet=max(vC.z,0.); body+=mix(vec3(.030,.160,.188),vec3(.080,.168,.180),g2)*exp(-vec3(1.25,.143,.119)*tk)*phase*mix(1.,exp(-sheet*.20),outer*smoothstep(-.22,.12,NLg))*bump; if(outer>0.) body+=vec3(.024,.165,.128)*exp(-vec3(1.1,.26,.24)*sheet)*outer*(.35+.65*seen)*bump; }
   // small lit crests of the ripples
   body+=vec3(.004,.060,.066)*max(0.,a.z*.8+c.z*.9+e.z*.5)*seen*(.35+1.5*ga);
   { float sw=max(-vB.z,0.); body+=mix(vec3(.004,.105,.125),vec3(.030,.130,.140),g2)*smoothstep(.45,1.35,sw)*smoothstep(.05,.45,Ng.z)*phase*bump; }
   // --- reflection
   float rough=sqrt(var+.0012), m1=1.-max(dot(normalize(Ng+N),V),.04), m2=m1*m1, F=min(.02+.62*m2*m2*m1/(1.+9.*rough),.62); vec3 R=reflect(-V,N), sk=skyBlur(vec3(R.x,abs(R.y)*.9+.16+.3*rough,R.z),clamp(.6+log2(1.+14.*rough),.2,2.7));
-  sk=mix(sk,vec3(.004,.034,.058),1.-smoothstep(-.16,.10,R.y)); vec3 col=body*(1.-F)+sk*F;
+  sk=mix(sk,vec3(.004,.034,.058),1.-smoothstep(-.16,.10,R.y)); sk*=mix(vec3(1.),vec3(.34,.72,1.02),open*sh*.85); vec3 col=body*(1.-F)+sk*F;      // towards the sun only the glints are cream, the water between them stays blue
   // --- sun glitter
   float lit=seen*smoothstep(-.02,.12,NLg);
   if(lit>.002){ vec2 sg=(as*.42+cs*.62+es*1.20+fs*1.55)*am; float vg=(v1*.18+v2*.38+v3*1.44+v4*2.40)*am*am; vec3 Nh=normalize(Ng-Tx*sg.x-Ts*sg.y); float nh0=dot(Nh,V); if(nh0<.04) Nh=normalize(Nh+V*(.04-nh0));
     vec3 H=normalize(V+uSun); float nh=max(dot(Nh,H),0.001), n2=nh*nh, s2=vg+.0135; NL=dot(Nh,uSun); float Dg=exp((n2-1.)/(2.*s2*n2))/(6.2832*s2*n2*n2), h1=1.-dot(H,V), h2=h1*h1, Fs=.02+.98*h2*h2*h1;
-    float gs=Dg*Fs/(4.*max(nv,.12)*max(max(NL,NLg),.18))*max(NL,0.)*4.4*lit*mix(1.,mix(.10,1.,hol),open*smoothstep(6.,20.,dist)); col=mix(col,vec3(.63,.558,.445),.93*(1.-exp(-gs*.80))); col+=vec3(1.,.86,.68)*max(gs-3.2,0.)*.035; }
+    float gs=Dg*Fs/(4.*max(nv,.12)*max(max(NL,NLg),.18))*max(NL,0.)*4.4*lit*mix(1.,mix(.10,1.,hol),open*smoothstep(6.,20.,dist)); gs=mix(gs,1.3*gs*gs/(gs+1.1),open); col=mix(col,vec3(.70,.615,.480),.95*(1.-exp(-gs*.80))); col+=vec3(1.,.86,.68)*max(gs-3.2,0.)*.035; }
   // --- foam: first where there is any
   float M=S-uFlow; vec2 fq=vec2(x,M); float er=(r-(TIP+3.))/3.6, edge=onLut*exp(-er*er)*smoothstep(.34,.60,b), ln=vB.z; float flat_=1.-smoothstep(${ROW[2]}.,${ROW[4]}.,r), dens=0., soft=0.; vec4 fw=vec4(.5); if(flat_>.001||edge>.01||ln!=0.){ const vec2 k=vec2(1./96.,1./128.); fw=textureGrad(uFoam,fq*k+.17,gx*k,gy*k); dens=smoothstep(.61,.78,fw.g*.55+fw.a*.45)*(.30+.06*smoothstep(8.,60.,vP.z))*flat_; }
   float face=smoothstep(${ROW[3]}.-2.,${ROW[5]}.,r)*(1.-smoothstep(${ROW[8]}.,${ROW[10]}.,r))*smoothstep(.0,.25,b);
-  if(face>0.&&vG.z>.52){ vec4 st2=FOAM(vec2(x/8.5+.04*sin(M*.09),M/70.),vec2(5.3/8.5,5.3/70.)); soft=smoothstep(.565,.72,vG.z+.08*(st2.g-.5))*smoothstep(.26,.74,st2.g*.74+.26*st2.b)*.52*face; }        // water drawn up the face carries old foam in broad feathered trails
+  if(face>0.&&vG.z>.46){ vec2 w=vec2(.045*sin(M*.09)+.06*sin(M*.023+x*.21),0.); vec4 st2=FOAM(vec2(x/8.5,M/52.)+w,vec2(5.3/8.5,5.3/52.)/5.3), st3=FOAM(vec2(x/2.7,M/15.)+w*2.1+.3,vec2(1./2.7,1./15.)); float n=st2.g*.60+st3.g*.40; soft=smoothstep(.57,.76,vG.z+.40*(n-.49))*smoothstep(.26,.66,n*.78+.22*st3.b)*.60*face; }        // water drawn up the face carries old foam in broad feathered trails
   float lipO=outer*(1.-smoothstep(CREST+6.,CREST+36.,r))*smoothstep(.36,.68,b);
   if(ln>0.){ float f1=smoothstep(.10,.86,ln); dens=max(dens,f1*f1*1.05+.25*smoothstep(.0,.3,ln)*step(.01,ln)); dens=max(dens,smoothstep(150.,330.,vP.z)*.95); }
   else if(ln<0.) dens=max(dens,smoothstep(.70,1.25,-ln)*.22*smoothstep(.42,.75,fw.g+.15));
@@ -109,13 +110,13 @@ void main(){
     float bil=0.; if(vC.y>.02){ float k=S-uFlow*.55; vec2 bq=vec2(x+.35*k,k); bil=(FOAM(bq/9.,.34).g-FOAM(bq/9.+vec2(-.022,.030),.34).g)*2.6+(FOAM(bq/3.1+.3,.74).g-FOAM(bq/3.1+.3+vec2(-.022,.03),.74).g)*.9; bil=clamp(bil,-.45,.4)*vC.y*mix(1.,.30,smoothstep(18.,75.,dist)); }
     float nearC=1.-smoothstep(16.,60.,dist); vec4 fc=nearC>0.?FOAM(fq/2.7+.2,1./2.7):vec4(.45); float inn=clamp(.30+.62*fa.g+.46*(fc.r-.42)*nearC+.24*(l1.b-.5)*(1.-vC.y),0.,1.25);
     float wrap=clamp(seen*(NL*.75+.50)+bil*(.35+.65*seen),0.,1.); vec3 foamC=mix(mix(vec3(.068,.116,.186),vec3(.142,.186,.262),vC.y)*mix(.60,1.30,up)*(.46+1.05*inn),vec3(.745,.640,.510)*(.64+.64*inn),wrap)*(1.+.30*min(bil,0.)); foamC+=vec3(.06,.12,.13)*exp(-thk*.45)*onLut*(1.-outer);  if(tipF>.01) foamC=mix(foamC,mix(vec3(.190,.222,.262),vec3(.640,.560,.455),clamp(inn*1.05-.10+.25*seen,0.,1.)),tipF);
-    dens=max(dens,1.15*smoothstep(1.02,1.13,b+.20*(fb.g-.5)+.14*(fa.g-.5))*hole); dens=max(dens,T.r*mix(.34,1.06,smoothstep(.30,.64,fb.g*.40+fa.g*.45+.15*l1.b))); soft=max(soft,T.g*.40*(.20+.62*fa.g+.40*fc.r)); dens=max(dens,tipF*(.72+.75*(l1.g-.35)+.35*(l1.b-.5)));
+    dens=max(dens,1.15*smoothstep(1.02,1.13,b+.20*(fb.g-.5)+.14*(fa.g-.5))*hole); dens=max(dens,clamp(T.r*1.34-.66*(1.-smoothstep(.28,.62,fb.g*.28+fa.g*.34+.38*fc.r)),0.,1.08)); soft=max(soft,T.g*.40*(.20+.62*fa.g+.40*fc.r)); dens=max(dens,tipF*(.72+.75*(l1.g-.35)+.35*(l1.b-.5)));
     float bub=max(max(T.b*clamp(.12+1.25*(fa.g-.32)+.9*(fc.r-.40)+.5*(l1.b-.5),0.,1.15),T.g*.26),smoothstep(.15,.85,dens)*.7*(1.-flat_*.4)); col+=vec3(.022,.150,.128)*bub*(.40+.80*seen)*(1.-.5*ga);
     float w=.13+.08*smoothstep(20.,140.,dist), fm=smoothstep(1.-dens-w,1.-dens+w+.10,lace+.16*(fa.g-.5)+.06*dens+.34*(fc.r-.42)*nearC); fm=max(fm*smoothstep(0.02,.2,dens)*mix(.80,1.,smoothstep(.35,.8,dens)),soft*clamp(.30+1.15*inn,.35,1.3)); fm=max(fm,lipA*lipO*.86);
     edge*=smoothstep(.30,.72,l1.b*.6+fw.g*.55); fm=max(fm,edge*smoothstep(.25,.7,edge+fa.g*.6));          // white edge where the crest feathers
     col=mix(col,foamC,clamp(fm,0.,1.)); }
   // --- distance: sunlit haze over the water, then the colour of the horizon
-  col+=vec3(.052,.043,.034)*ga*sqrt(ga)*(1.-exp(-dist/38.)); col=mix(col,vH.rgb,vH.a);
+  col+=vec3(.007,.021,.025)*ga*sqrt(ga)*(1.-exp(-dist/60.)); col=mix(col,vH.rgb,vH.a);
   float t=col.r+col.g+col.b; if(!(t>=0.&&t<120.)) col=vec3(.01,.07,.11);
   o=vec4(max(col,0.),dist);
 }`;

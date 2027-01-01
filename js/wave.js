@@ -142,10 +142,17 @@ export function rowAt(x, S) {
   const b = Math.min(B_MAX, Math.max(0, stage(x))) / B_MAX * (NB - 1), i = Math.min(NB - 2, b | 0), f = b - i, P = LUT.P, o = i * NT * 4 + 2, q = o + NT * 4, v = r => P[o + r * 4] * (1 - f) + P[q + r * 4] * f;
   let lo = 0, hi = NT - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (v(m) <= S) lo = m; else hi = m; } const a = v(lo), c = v(hi); return lo + Math.min(1, Math.max(0, (S - a) / (c - a || 1)));
 }
-// nearest point of the surface in the plane of one column: signed distance (negative under water), row and outward normal
+// nearest point of the surface in the plane of one column: signed distance (negative under water), row and outward normal.
+// Which side is water is found by counting the sheets of water overhead: near the lip the section folds on itself and its own edges can't tell.
 export function nearest(x, y, z, r0 = 0, r1 = NT - 1) {
   const b = Math.min(B_MAX, Math.max(0, stage(x))) / B_MAX * (NB - 1), i = Math.min(NB - 2, b | 0), f = b - i, P = LUT.P, o = i * NT * 4, q = o + NT * 4, h = size(x), be = bend(x);
-  const Z = r => P[o + r * 4] * (1 - f) + P[q + r * 4] * f + be, Y = r => (P[o + r * 4 + 1] * (1 - f) + P[q + r * 4 + 1] * f) * h; let best = 1e9, R = { d: 1e9, row: r0, nz: 0, ny: 1 }, az = Z(r0), ay = Y(r0);
-  for (let r = r0; r < r1; r++) { const bz = Z(r + 1), by = Y(r + 1), ez = bz - az, ey = by - ay, l2 = ez * ez + ey * ey || 1e-9, t = Math.min(1, Math.max(0, ((z - az) * ez + (y - ay) * ey) / l2)), dz = z - az - ez * t, dy = y - ay - ey * t, d = dz * dz + dy * dy; if (d < best) { best = d; const l = Math.sqrt(l2), nz = ey / l, ny = -ez / l; R.d = Math.sqrt(d) * (dz * nz + dy * ny >= 0 ? 1 : -1); R.row = r + t; R.nz = nz; R.ny = ny; } az = bz; ay = by; }
+  let best = 1e9, k = r0, at_ = 0, pz = 0, py = 0, ez_ = 0, ey_ = 1, wet = false, az = P[o] * (1 - f) + P[q] * f + be, ay = (P[o + 1] * (1 - f) + P[q + 1] * f) * h;
+  for (let r = 0; r < NT - 1; r++) {
+    const a = o + r * 4 + 4, c = a + NT * 4, bz = P[a] * (1 - f) + P[c] * f + be, by = (P[a + 1] * (1 - f) + P[c + 1] * f) * h, ez = bz - az, ey = by - ay;
+    if ((az > z) !== (bz > z) && ay + (z - az) / ez * ey > y) wet = !wet;
+    if (r >= r0 && r < r1) { const l2 = ez * ez + ey * ey || 1e-9, t = Math.min(1, Math.max(0, ((z - az) * ez + (y - ay) * ey) / l2)), dz = z - az - ez * t, dy = y - ay - ey * t, d = dz * dz + dy * dy; if (d < best) { best = d; k = r; at_ = t; pz = dz; py = dy; ez_ = ez; ey_ = ey; } }
+    az = bz; ay = by;
+  }
+  const d = Math.sqrt(best), sg = wet ? -1 : 1, R = { d: d * sg, row: k + at_, nz: 0, ny: 1 }; if (d > 1e-4) { R.nz = pz / d * sg; R.ny = py / d * sg; } else { const l = Math.hypot(ez_, ey_) || 1; R.nz = ey_ / l; R.ny = -ez_ / l; }
   return R;
 }

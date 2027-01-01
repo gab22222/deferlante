@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Déferlante</title>
-<meta name="description" content="Jeu de surf en 3D pour téléphone : on dévale une vague géante turquoise au large d'une île tropicale, on enchaîne virages, tubes et figures aériennes, et on vise un record. Se joue d'un doigt, en glissant à gauche ou à droite. Mer translucide, écume, embruns et soleil de fin d'après-midi. Autres noms : jeu de vague, simulateur de surf, arcade.">
+<meta name="description" content="Jeu de surf en 3D pour téléphone : on dévale une vague géante turquoise au large d'une île tropicale, on enchaîne virages, tubes, backflips et frontflips, et on vise un record. Se joue d'un doigt, en glissant à gauche ou à droite. Mer translucide, écume, embruns et soleil de fin d'après-midi. Autres noms : jeu de vague, simulateur de surf, arcade.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -12,8 +12,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="preload" as="image" type="image/webp" href="assets/sky.webp?v=11">
-<link rel="preload" as="fetch" crossorigin href="assets/surfer.json">
+<link rel="preload" as="image" type="image/webp" href="assets/sky.webp?v=12">
+<link rel="preload" as="fetch" crossorigin href="assets/surfer.json?v=12">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,400;0,500;0,700;1,700;1,800&display=swap">
 <style>
@@ -63,7 +63,7 @@ body[data-screen=title] #title,body[data-screen=pause] #paused,body[data-screen=
   <ul>
     <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8 3 12l4 4M17 8l4 4-4 4M3 12h18"/></svg>Glisse à droite pour remonter la vague, à gauche pour redescendre.</li>
     <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18c4 0 5-2 7-6s4-7 9-7M15 3l4 2-3 4"/></svg>Prends de la vitesse en bas, puis remonte à fond pour décoller.</li>
-    <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.5-5.4M17 2v5h-5"/></svg>En l’air, glisse pour tourner et relâche avant de toucher l’eau.</li>
+    <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.5-5.4M17 2v5h-5"/></svg>En l’air, glisse vers le bas pour un backflip, vers le haut pour un frontflip, sur les côtés pour tourner.</li>
   </ul>
   <div class="row"><button class="main" id="go">Surfer</button><button class="side snd" aria-pressed="true">Son activé</button><span id="best"></span></div>
   <p id="turnit">Tourne ton téléphone : la vague est plus belle en grand.</p>
@@ -95,12 +95,15 @@ body[data-screen=title] #title,body[data-screen=pause] #paused,body[data-screen=
 #ring::before{width:104px;height:104px;left:-52px;top:-52px;border:2px solid #fff7}
 #knob::before{width:46px;height:46px;left:-23px;top:-23px;background:#fff6}
 .touch #ring,.touch #knob{opacity:1}
+#ring b{position:absolute;left:0;bottom:82px;transform:translateX(-50%);font:italic 700 16px/1 Kanit,sans-serif;text-shadow:0 1px 8px #021824,0 0 3px #021824a0;opacity:0;transition:opacity .15s}
+#ring b+b{bottom:auto;top:82px}
+.air #ring b{opacity:1}
 </style>
 <div class="layer" id="hud">
   <div class="top"><div><div id="score">0</div><div id="combo"><span id="mult">×1</span><i><span id="chainBar"></span></i></div></div>
   <button class="icon" id="pause" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button></div>
   <div id="trick" role="status"></div><div id="inTube">Tube <span id="tubeT">0 s</span></div>
-  <div id="kmh"><span id="speed">0</span> km/h</div><div id="hint" role="status"></div><div id="ring"></div><div id="knob"></div>
+  <div id="kmh"><span id="speed">0</span> km/h</div><div id="hint" role="status"></div><div id="ring"><b>Frontflip</b><b>Backflip</b></div><div id="knob"></div>
 </div>
 
 <style>
@@ -120,20 +123,20 @@ dl div{display:flex;flex-direction:column-reverse}dt{font-size:14px;font-weight:
   <dl><div><dt>Meilleur saut</dt><dd id="stAir">0 s</dd></div><div><dt>Meilleur tube</dt><dd id="stTube">0 s</dd></div><div><dt>Pointe</dt><dd id="stSpeed">0 km/h</dd></div><div><dt>Figures</dt><dd id="stTricks">0</dd></div></dl>
   <div class="row"><button class="main" id="again">Repartir</button><button class="side" id="home">Accueil</button></div></div></section>
 
-<!-- Les pages GitHub restent en mémoire plusieurs minutes : à chaque mise à jour, remplacer partout « ?v=11 » par le numéro suivant -->
-<script type="importmap">{"imports":{"./js/audio.js":"./js/audio.js?v=11","./js/game.js":"./js/game.js?v=11","./js/gl.js":"./js/gl.js?v=11","./js/post.js":"./js/post.js?v=11","./js/render.js":"./js/render.js?v=11","./js/sky.js":"./js/sky.js?v=11","./js/spray.js":"./js/spray.js?v=11","./js/surfer.js":"./js/surfer.js?v=11","./js/textures.js":"./js/textures.js?v=11","./js/trail.js":"./js/trail.js?v=11","./js/water.js":"./js/water.js?v=11","./js/wave.js":"./js/wave.js?v=11"}}</script>
-<link rel="modulepreload" href="js/audio.js?v=11">
-<link rel="modulepreload" href="js/game.js?v=11">
-<link rel="modulepreload" href="js/gl.js?v=11">
-<link rel="modulepreload" href="js/post.js?v=11">
-<link rel="modulepreload" href="js/render.js?v=11">
-<link rel="modulepreload" href="js/sky.js?v=11">
-<link rel="modulepreload" href="js/spray.js?v=11">
-<link rel="modulepreload" href="js/surfer.js?v=11">
-<link rel="modulepreload" href="js/textures.js?v=11">
-<link rel="modulepreload" href="js/trail.js?v=11">
-<link rel="modulepreload" href="js/water.js?v=11">
-<link rel="modulepreload" href="js/wave.js?v=11">
-<script type="module" src="js/main.js?v=11"></script>
+<!-- Les pages GitHub restent en mémoire plusieurs minutes : à chaque mise à jour, remplacer partout « ?v=12 » par le numéro suivant -->
+<script type="importmap">{"imports":{"./js/audio.js":"./js/audio.js?v=12","./js/game.js":"./js/game.js?v=12","./js/gl.js":"./js/gl.js?v=12","./js/post.js":"./js/post.js?v=12","./js/render.js":"./js/render.js?v=12","./js/sky.js":"./js/sky.js?v=12","./js/spray.js":"./js/spray.js?v=12","./js/surfer.js":"./js/surfer.js?v=12","./js/textures.js":"./js/textures.js?v=12","./js/trail.js":"./js/trail.js?v=12","./js/water.js":"./js/water.js?v=12","./js/wave.js":"./js/wave.js?v=12"}}</script>
+<link rel="modulepreload" href="js/audio.js?v=12">
+<link rel="modulepreload" href="js/game.js?v=12">
+<link rel="modulepreload" href="js/gl.js?v=12">
+<link rel="modulepreload" href="js/post.js?v=12">
+<link rel="modulepreload" href="js/render.js?v=12">
+<link rel="modulepreload" href="js/sky.js?v=12">
+<link rel="modulepreload" href="js/spray.js?v=12">
+<link rel="modulepreload" href="js/surfer.js?v=12">
+<link rel="modulepreload" href="js/textures.js?v=12">
+<link rel="modulepreload" href="js/trail.js?v=12">
+<link rel="modulepreload" href="js/water.js?v=12">
+<link rel="modulepreload" href="js/wave.js?v=12">
+<script type="module" src="js/main.js?v=12"></script>
 </body>
 </html>

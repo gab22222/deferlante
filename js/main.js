@@ -8,14 +8,14 @@ import { createGame } from './game.js';
 
 const $ = id => document.getElementById(id), root = document.body, canvas = $('sea'), nf = new Intl.NumberFormat('fr-FR'), dec = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('deferlante.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('deferlante.' + k, JSON.stringify(v)); } catch { } } };
-let game, R, audio = createAudio(), paused = false, best = store.get('record', 0), rides = store.get('rides', 0), raf = 0, last = 0;
+let game, R, audio = createAudio(), paused = false, best = store.get('record', 0), rides = store.get('rides', 0), flips = store.get('saltos', 0), raf = 0, last = 0;
 const ask = new URLSearchParams(location.search), still = ask.has('arret'), touch = matchMedia('(pointer:coarse)').matches, MOST = touch ? 2.1e6 : 2.6e6; let area = 1.55e6;       // number of pixels drawn
 const screen_ = s => { root.dataset.screen = s; };
 const stamp = k => performance.mark?.(k), progress = v => { $('bar').style.width = Math.round(v * 100) + '%'; };
 
 async function boot() {
   try {
-    const img = new Image(), body = fetch('assets/surfer.json'), rest = ms => new Promise(r => setTimeout(r, ms)); body.catch(() => { }); img.src = 'assets/sky.webp?v=11'; const seen = img.decode(); seen.catch(() => { }); progress(.08); await rest(20);
+    const img = new Image(), body = fetch('assets/surfer.json?v=12'), rest = ms => new Promise(r => setTimeout(r, ms)); body.catch(() => { }); img.src = 'assets/sky.webp?v=12'; const seen = img.decode(); seen.catch(() => { }); progress(.08); await rest(20);
     R = createRenderer(canvas, null, { quality: touch ? .85 : 1 }); if (!R) return fail("Ce navigateur ne sait pas afficher la 3D (WebGL 2). Sur iPhone, il faut iOS 15 ou plus récent.");
     // while the graphics chip prepares its programs, the rest is read and worked out
     const coming = loadSurfer(R.gl, body), spray = createSpray(R.gl), trail = createTrail(R.gl); coming.catch(() => { }); progress(.2); await rest(0); stamp('programmes'); R.ripples(); progress(.35); stamp('rides'); await seen; const surfer = await coming;
@@ -65,34 +65,39 @@ function loop(now) { raf = requestAnimationFrame(loop); const ms = Math.min(250,
 let meter = null; if (ask.has('mesure')) { const e = document.createElement('div'); e.id = 'meter'; e.style.cssText = 'position:fixed;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9;font:500 13px/1.3 Kanit,sans-serif;color:#fff;background:rgba(3,24,40,.62);padding:4px 10px;border-radius:9px;pointer-events:none;white-space:pre'; root.append(e); let n = 0, sum = 0, worst = 0; meter = ms => { n++; sum += ms; worst = Math.max(worst, ms); if (n < 60) return; e.textContent = `${(1000 * n / sum).toFixed(0)} images/s · pire ${worst.toFixed(0)} ms · ${R.size.join(' × ')}` + (speed ? ` · ${(speed.a + speed.b * area / 1e6).toFixed(1)} ms` : ''); n = sum = worst = 0; }; }
 
 // ---- score, tricks, messages
-let shownScore = -1, shownV = -1, hint = '', hintT = 0;
+// the page is only touched when something to read has changed, and the figures ten times a second: redrawing text on every picture costs the phone more than it shows
+let shownScore = -1, shownV = -1, shownMult = 0, shownBar = -1, shownTube = '', readAt = 0, hint = '', hintT = 0; const scoreBox = $('score'), speedBox = $('speed'), multBox = $('mult'), barBox = $('chainBar'), tubeBox = $('tubeT'), flags = {}, flag = (k, v) => { if (flags[k] !== v) { flags[k] = v; root.classList.toggle(k, v); } };
 function tick() {
-  const s = Math.round(game.shown += (game.score - game.shown) * .18); if (s !== shownScore) { $('score').textContent = nf.format(s); shownScore = s; } const v = Math.round(game.speed * 3.6); if (Math.abs(v - shownV) > 0) { $('speed').textContent = v; shownV = v; }
-  $('mult').textContent = '×' + (Number.isInteger(game.mult) ? game.mult : dec.format(game.mult)); root.classList.toggle('chain', game.mult > 1); $('chainBar').style.transform = `scaleX(${Math.max(0, Math.min(1, game.chainT / 4.2))})`;
-  root.classList.toggle('tube', game.tube > .5 && game.tubeT > .3); if (game.tubeT > .3) $('tubeT').textContent = dec.format(game.tubeT) + ' s';
-  if (root.dataset.screen === 'ride' && rides < 3) teach();
+  const now = performance.now(), read = now - readAt > 95; game.shown += (game.score - game.shown) * .18;
+  if (read) { readAt = now; const s = Math.round(game.shown), v = Math.round(game.speed * 3.6); if (s !== shownScore) { scoreBox.textContent = nf.format(s); shownScore = s; } if (v !== shownV) { speedBox.textContent = v; shownV = v; } }
+  if (game.mult !== shownMult) { shownMult = game.mult; multBox.textContent = '×' + (Number.isInteger(game.mult) ? game.mult : dec.format(game.mult)); } flag('chain', game.mult > 1);
+  const bar = game.mult > 1 ? Math.round(Math.max(0, Math.min(1, game.chainT / 4.2)) * 74) : 0; if (bar !== shownBar) { shownBar = bar; barBox.style.transform = `scaleX(${bar / 74})`; }
+  flag('tube', game.tube > .5 && game.tubeT > .3); if (read && game.tubeT > .3) { const t = dec.format(game.tubeT) + ' s'; if (t !== shownTube) tubeBox.textContent = shownTube = t; }
+  if (root.dataset.screen === 'ride') { if (flips < 2 && game.mode === 'air' && game.air.t > .1) say(touch ? 'Doigt vers le bas : backflip. Vers le haut : frontflip.' : 'Flèche bas : backflip. Flèche haut : frontflip.', 2.2); if (rides < 3) teach(); }
 }
 function say(t, s = 2.6) { if (hint === t) return; hint = t; $('hint').textContent = t; root.classList.add('hint'); clearTimeout(hintT); hintT = setTimeout(() => { root.classList.remove('hint'); hint = ''; }, s * 1000); }
 const taught = {}; function teach() {
   const t = game.rideT, once = (k, x, s) => { if (!taught[k]) { taught[k] = 1; say(x, s); } };
   if (t > .6) once('turn', 'Glisse le doigt à droite pour remonter la vague, à gauche pour redescendre', 4.2); if (t > 6 && game.pos[1] < 1.5 && game.speed > 17) once('up', 'Tu as de la vitesse : remonte à fond vers la crête pour décoller', 3.6);
-  if (game.mode === 'air') once('air', 'En l’air : glisse pour tourner, relâche avant de toucher l’eau', 3.2); if (t > 24 && game.mode === 'ride') once('tube', 'Glisse vers le bas pour freiner et te laisser rattraper par le tube', 4);
+  if (game.mode === 'air' && flips > 1) once('air', 'En l’air, glisse sur les côtés pour tourner', 3.2); if (t > 24 && game.mode === 'ride') once('tube', 'Glisse vers le bas pour freiner et te laisser rattraper par le tube', 4);
 }
 let trickT = 0; const hud = {
   trick(name, pts, mult, big) { const e = $('trick'); e.innerHTML = ''; const a = document.createElement('b'), b = document.createElement('span'); a.textContent = name; b.textContent = '+' + nf.format(pts); e.append(a, b); e.className = big ? 'on big' : 'on'; e.style.animation = 'none'; e.offsetWidth; e.style.animation = ''; clearTimeout(trickT); trickT = setTimeout(() => { e.className = ''; }, 1700); audio.event('trick', game.chain); },
+  air(v) { root.classList.toggle('air', v && flips < 4); if (ptr) { ptr.x = ptr.px; ptr.y = ptr.py; put(ptr.px, ptr.py); } },       // the stick starts again from the thumb when he takes off and when he lands
+  flip() { if (flips < 9) store.set('saltos', ++flips); },
   fall() { $('trick').className = ''; root.classList.remove('hint'); try { navigator.vibrate?.(60); } catch { } },
   over() {
-    const s = game.score, rec = s > best; if (rec) { best = s; store.set('record', best); } store.set('rides', ++rides); const why = { mousse: 'La mousse t’a rattrapé', 'lèvre': 'La lèvre t’est tombée dessus', 'réception': 'Réception de travers' }[game.why] || 'Chute';
+    const s = game.score, rec = s > best; if (rec) { best = s; store.set('record', best); } store.set('rides', ++rides); const why = { mousse: 'La mousse t’a rattrapé', 'lèvre': 'La lèvre t’est tombée dessus', 'réception': 'Réception de travers', salto: 'Salto pas terminé' }[game.why] || 'Chute';
     $('why').textContent = why; $('final').textContent = nf.format(s); $('rec').textContent = rec && s > 0 ? 'Nouveau record' : 'Record : ' + nf.format(best); $('rec').className = rec && s > 0 ? 'new' : ''; $('stAir').textContent = dec.format(game.best.air) + ' s'; $('stTube').textContent = dec.format(game.best.tube) + ' s'; $('stSpeed').textContent = Math.round(game.best.speed * 3.6) + ' km/h'; $('stTricks').textContent = game.best.tricks; screen_('end'); if (!matchMedia('(pointer:coarse)').matches) setTimeout(() => $('again').focus({ preventScroll: true }), 350);
   },
 };
 function showBest() { $('best').textContent = best ? 'Record : ' + nf.format(best) : ''; }
-function start() { audio.unlock(); game.input.steer = game.input.lift = 0; game.input.hold = false; ptr = null; game.start(); shownScore = -1; root.classList.remove('hint'); hint = ''; $('trick').className = ''; screen_('ride'); }
+function start() { audio.unlock(); game.input.steer = game.input.lift = 0; game.input.hold = false; ptr = null; game.start(); shownScore = -1; root.classList.remove('hint'); hint = ''; $('trick').className = ''; root.classList.remove('air'); screen_('ride'); }
 function pause(v) { if (root.dataset.screen !== 'ride' && root.dataset.screen !== 'pause') return; paused = v; screen_(v ? 'pause' : 'ride'); audio.hush(v); }
 
 // ---- one thumb anywhere on the screen
 let ptr = null; const ring = $('ring'), knob = $('knob');
-const put = (x, y) => { const I = game.input, m = Math.min(innerWidth, innerHeight), rx = Math.max(46, m * .15), dx = x - ptr.x, dy = y - ptr.y, k = Math.hypot(dx, dy) / rx; if (k > 1.25) { ptr.x = x - dx / k * 1.25; ptr.y = y - dy / k * 1.25; } const q = v => { const a = Math.abs(v); return a < .10 ? 0 : Math.sign(v) * Math.min(1, (a - .10) / .8); }; I.steer = q((x - ptr.x) / rx); I.lift = q(-(y - ptr.y) / rx * .9); ring.style.transform = `translate(${ptr.x}px,${ptr.y}px)`; knob.style.transform = `translate(${x}px,${y}px)`; };
+const put = (x, y) => { ptr.px = x; ptr.py = y; const I = game.input, m = Math.min(innerWidth, innerHeight), rx = Math.max(46, m * .15), dx = x - ptr.x, dy = y - ptr.y, k = Math.hypot(dx, dy) / rx; if (k > 1.25) { ptr.x = x - dx / k * 1.25; ptr.y = y - dy / k * 1.25; } const q = v => { const a = Math.abs(v); return a < .10 ? 0 : Math.sign(v) * Math.min(1, (a - .10) / .8); }; I.steer = q((x - ptr.x) / rx); I.lift = q(-(y - ptr.y) / rx * .9); ring.style.transform = `translate(${ptr.x}px,${ptr.y}px)`; knob.style.transform = `translate(${x}px,${y}px)`; };
 canvas.addEventListener('pointerdown', e => { if (!game || root.dataset.screen !== 'ride') return; e.preventDefault(); audio.unlock(); if (ptr) { game.input.hold = true; return; } ptr = { id: e.pointerId, x: e.clientX, y: e.clientY }; game.input.hold = true; put(e.clientX, e.clientY); root.classList.add('touch'); try { canvas.setPointerCapture(e.pointerId); } catch { } });
 canvas.addEventListener('pointermove', e => { if (ptr && e.pointerId === ptr.id) { e.preventDefault(); put(e.clientX, e.clientY); } });
 const end = e => { if (ptr && e.pointerId === ptr.id) { ptr = null; game.input.steer = game.input.lift = 0; game.input.hold = false; root.classList.remove('touch'); } }; canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
