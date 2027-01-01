@@ -1,6 +1,6 @@
 // All the sound is made on the spot from filtered noise: the sea, the rush of the board, the tube, the splashes.
 export function createAudio() {
-  let C = null, out, N, on = true, nodes = {}; const A = {
+  let C = null, out, N, on = true, nodes = {}, said = -1; const A = {
     get on() { return on; },
     unlock() {
       if (C) { if (C.state !== 'running') C.resume?.(); return; } const K = window.AudioContext || window.webkitAudioContext; if (!K) return; try { C = new K(); } catch { return; }
@@ -11,8 +11,8 @@ export function createAudio() {
     },
     mute(v) { on = !v; if (C) out.gain.setTargetAtTime(on ? .9 : 0, C.currentTime, .05); },
     hush(v) { if (C) out.gain.setTargetAtTime(on && !v ? .9 : 0, C.currentTime, .12); },
-    set({ speed, lean, tube, air, near }) {
-      if (!C) return; const t = C.currentTime, s = Math.min(1, speed / 24), q = (n, g, f) => { nodes[n].G.gain.setTargetAtTime(g, t, .09); if (f) nodes[n].F.frequency.setTargetAtTime(f, t, .12); }, w = 1 - air;
+    set({ speed, lean, tube, air, near }) {                     // twenty times a second is plenty
+      if (!C || Math.abs(C.currentTime - said) < .045) return; const t = said = C.currentTime, s = Math.min(1, speed / 24), q = (n, g, f) => { nodes[n].G.gain.setTargetAtTime(g, t, .09); if (f) nodes[n].F.frequency.setTargetAtTime(f, t, .12); }, w = 1 - air;
       q('rush', w * (.05 + .30 * s * s) * (1 - .4 * tube), 700 + 1500 * s); q('hiss', w * (.015 + .20 * lean * s)); q('roar', .10 + .65 * near * near, 130 + 90 * near); q('tube', tube * .55, 230 + 90 * s); q('wind', air * .34 * (.4 + s), 420 + 700 * s); q('sea', .22 * (1 - .5 * tube));
     },
     event(kind, k = 1) {

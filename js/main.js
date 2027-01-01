@@ -15,7 +15,7 @@ const stamp = k => performance.mark?.(k), progress = v => { $('bar').style.width
 
 async function boot() {
   try {
-    const img = new Image(), body = fetch('assets/surfer.json?v=12'), rest = ms => new Promise(r => setTimeout(r, ms)); body.catch(() => { }); img.src = 'assets/sky.webp?v=12'; const seen = img.decode(); seen.catch(() => { }); progress(.08); await rest(20);
+    const img = new Image(), body = fetch('assets/surfer.json?v=13'), rest = ms => new Promise(r => setTimeout(r, ms)); body.catch(() => { }); img.src = 'assets/sky.webp?v=13'; const seen = img.decode(); seen.catch(() => { }); progress(.08); await rest(20);
     R = createRenderer(canvas, null, { quality: touch ? .85 : 1 }); if (!R) return fail("Ce navigateur ne sait pas afficher la 3D (WebGL 2). Sur iPhone, il faut iOS 15 ou plus récent.");
     // while the graphics chip prepares its programs, the rest is read and worked out
     const coming = loadSurfer(R.gl, body), spray = createSpray(R.gl), trail = createTrail(R.gl); coming.catch(() => { }); progress(.2); await rest(0); stamp('programmes'); R.ripples(); progress(.35); stamp('rides'); await seen; const surfer = await coming;
@@ -27,31 +27,40 @@ async function boot() {
 }
 function fail(t) { $('loadText').textContent = t; $('bar').parentElement.hidden = true; }
 
-// ---- size of the picture: as sharp as the phone can draw smoothly
-function resize() {
-  const w = Math.max(innerWidth, 1), h = Math.max(innerHeight, 1), dpr = Math.min(devicePixelRatio || 1, 3), k = Math.max(Math.min(dpr, Math.sqrt(area / (w * h))), 240 / Math.min(w, h)), W = Math.round(w * k / 2) * 2, H = Math.round(h * k / 2) * 2;
-  if (!R) return; if (R.size[0] !== W || R.size[1] !== H) R.resize(W, H); if (game) game.portrait = h > w * 1.05; root.classList.toggle('portrait', h > w);
-}
+// ---- size of the picture: as sharp as the phone can draw smoothly.
+// The canvas keeps its size during a ride; inside it the scene is drawn with more or fewer pixels, which costs no hitch.
+let box = 0;                                                    // pixels of the canvas
 const full = () => innerWidth * innerHeight * Math.min(devicePixelRatio || 1, 3) ** 2, top = () => Math.min(MOST, full());
+function resize(fit) {
+  if (!R) return; const w = Math.max(innerWidth, 1), h = Math.max(innerHeight, 1), dpr = Math.min(devicePixelRatio || 1, 3); if (fit === true || !box) box = still ? area : Math.min(top(), Math.max(area * 1.3, .8e6));
+  const k = Math.max(Math.min(dpr, Math.sqrt(box / (w * h))), 240 / Math.min(w, h)), W = Math.round(w * k / 2) * 2, H = Math.round(h * k / 2) * 2;
+  if (R.size[0] !== W || R.size[1] !== H) R.resize(W, H); R.zoom(Math.sqrt(area / (W * H))); if (game) game.portrait = h > w * 1.05; root.classList.toggle('portrait', h > w);
+}
 // before the first picture is shown, a few are drawn out of sight, small then large, to learn how fast this phone is
 let speed = null;
 function gauge() {
   const gl = R.gl, px = new Uint8Array(4), f = game.frame(), run = n => { const t = performance.now(); for (let i = 0; i < n; i++) R.frame({ ...f, dt: 1 / 60 }); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return (performance.now() - t) / n; };
-  const at = (a, n) => { area = a; resize(); let m = run(1); if (m > 120) return m; m = 1e9; for (let i = 0; i < 3; i++) m = Math.min(m, run(n)); return m; }, all = top(), big = Math.min(all, 1.4e6), small = Math.min(all * .4, .4e6);
-  try { for (let i = 0; i < 40; i++) game.step(1 / 60); area = small; resize(); R.drops.push({ x: .5, y: .5, r: .01, a: .5, v: 0, l: 1 }); for (const x of [1, -1]) R.frame({ ...f, cam: { ...f.cam, fwd: [x * .97, .05, -.2] } }); const go = performance.now(); area = big; resize(); run(1); while (performance.now() - go < 900 && performance.now() - go < 60 * run(3)) ; const t2 = at(big, 4), t1 = at(small, 4), b = Math.max((t2 - t1) / (big - small), 1e-9), a = Math.max(t1 - b * small, .1), goal = 9; const was = store.get('pixels', 0); area = Math.min(all, Math.max(.5e6, was > 0 ? Math.min(was, (13 - a) / b) : (goal - a) / b)); if (t1 > 9) game.load = .65; speed = { a, b: b * 1e6 }; } catch { area = Math.min(all, 1.2e6); }
-  game.menu(); resize();
+  const at = (a, n) => { area = box = a; resize(); let m = run(1); if (m > 120) return m; m = 1e9; for (let i = 0; i < 3; i++) m = Math.min(m, run(n)); return m; }, all = top(), big = Math.min(all, 1.4e6), small = Math.min(all * .4, .4e6);
+  try {
+    for (let i = 0; i < 40; i++) game.step(1 / 60); area = box = small; resize(); R.drops.push({ x: .5, y: .5, r: .01, a: .5, v: 0, l: 1 }); for (const x of [1, -1]) R.frame({ ...f, cam: { ...f.cam, fwd: [x * .97, .05, -.2] } });
+    const go = performance.now(); area = box = big; resize(); run(1); while (performance.now() - go < 900 && performance.now() - go < 60 * run(3)) ;
+    // a ride, with its spray, costs nearly twice as much as the title screen; a third of the time is left free, or the phone heats up and slows down
+    const t2 = at(big, 4), t1 = at(small, 4), b = Math.max((t2 - t1) / (big - small), 1e-9), a = Math.max(t1 - b * small, .1); speed = { a: a * 1.9, b: b * 1.75e6 }; const was = store.get('pixels', 0), fits = ms => (ms - speed.a) / speed.b * 1e6;
+    area = Math.min(all, Math.max(.5e6, was > 0 ? Math.min(was, fits(12.5)) : fits(10.5))); if (t1 > 9) game.load = .65;
+  } catch { area = Math.min(all, 1.2e6); }
+  game.menu(); resize(true);
 }
-// while playing: pictures that arrive late make the picture a little smaller, a long smooth stretch makes it sharper again
+// while playing: pictures that arrive late make the scene a little smaller, a long smooth stretch makes it sharper again
 let warm = 0, calm = 0, win = [], tried = null, held = false, cap = store.get('plafond', 1e9) * 1.15, late = 0;
 function adapt(ms) {
-  if (++warm < 12 || ms > 250) return; win.push(ms); if (win.length < 30) return; const o = win.slice().sort((a, b) => a - b), mid = o[15], base = held ? 33.4 : 16.7; late = win.filter(v => v > base * 1.45).length / 30; win = [];
+  if (++warm < 8 || ms > 250) return; win.push(ms); if (win.length < 24) return; const o = win.slice().sort((a, b) => a - b), mid = o[12], base = held ? 33.4 : 16.7; late = win.filter(v => v > base * 1.45).length / 24; win = [];
   const set = a => { area = Math.max(.42e6, Math.min(top(), a)); warm = 0; calm = 0; resize(); };
   if (tried) {                                                 // did the last change help?
-    const t = tried; tried = null; if (t.up) { if (late > .08) { cap = t.area; store.set('plafond', Math.round(cap)); set(t.area); return; } }
-    else if (Math.abs(mid - 33.3) < 1.6 && Math.abs(t.mid - 33.3) < 1.6) { held = true; game.load = t.load; set(t.area); return; }       // fewer pixels but still 30 pictures a second: the phone holds that pace itself (low power mode)
+    const t = tried; tried = null; if (t.up) { if (late > .10) { cap = t.area; store.set('plafond', Math.round(cap)); set(t.area * .97); return; } }
+    else if (Math.abs(mid - 33.3) < 1.6 && Math.abs(t.mid - 33.3) < 1.6) { if (++t.n > 2) { held = true; game.load = t.load; set(t.from); return; } tried = t; }       // fewer pixels and still 30 pictures a second: the phone holds that pace itself (low power mode)
   }
-  if (late > .14) { if (area <= .43e6) return; tried = { area, mid, load: game.load }; if (area < .8e6) game.load = .7; set(area * (late > .4 ? .72 : .86)); }
-  else if (late < .04 && ++calm === 6) store.set('pixels', Math.round(area)); else if (late < .04 && calm >= 9 && area < Math.min(top(), cap) * .98) { const now = speed ? speed.a + speed.b * area * 1e-6 : 8, room = Math.min(now < 9 ? 1.28 : 1.13, speed ? (14 - speed.a) / (speed.b * area * 1e-6) : 2); if (room > 1.04) { tried = { area, up: 1 }; set(Math.min(area * room, cap)); } }
+  if (late > .14) { if (area <= .43e6) return; const t = tried || { from: area, mid, load: game.load, n: 0 }; tried = t; if (area < .8e6) game.load = .7; set(area * (late > .4 ? .76 : .88)); }
+  else if (late < .05 && ++calm === 8) store.set('pixels', Math.round(area)); else if (late < .05 && calm >= 6 && area < Math.min(top(), box, cap) * .985) { const now = speed ? speed.a + speed.b * area * 1e-6 : 8, room = Math.min(now < 9 ? 1.12 : 1.05, speed ? (11.5 - speed.a) / (speed.b * area * 1e-6) : 2); if (room > 1.02) { tried = { area, up: 1 }; set(Math.min(area * room, box, cap)); } }
 }
 function frame(dt) { game.step(dt); const f = game.frame(); game.vel(f.cam ? game.cam.vel : [0, 0, 0]); R.frame({ ...f, dt }); }
 // time moves by whole beats of the screen, so that a clock that trembles does not make the picture tremble
@@ -62,7 +71,7 @@ function steady(ms) {
 }
 function loop(now) { raf = requestAnimationFrame(loop); const ms = Math.min(250, now - last); last = now; if (paused || document.hidden) return; frame(steady(ms) / 1000); adapt(ms); tick(); if (meter) meter(ms); }
 // ?mesure shows how the phone copes
-let meter = null; if (ask.has('mesure')) { const e = document.createElement('div'); e.id = 'meter'; e.style.cssText = 'position:fixed;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9;font:500 13px/1.3 Kanit,sans-serif;color:#fff;background:rgba(3,24,40,.62);padding:4px 10px;border-radius:9px;pointer-events:none;white-space:pre'; root.append(e); let n = 0, sum = 0, worst = 0; meter = ms => { n++; sum += ms; worst = Math.max(worst, ms); if (n < 60) return; e.textContent = `${(1000 * n / sum).toFixed(0)} images/s · pire ${worst.toFixed(0)} ms · ${R.size.join(' × ')}` + (speed ? ` · ${(speed.a + speed.b * area / 1e6).toFixed(1)} ms` : ''); n = sum = worst = 0; }; }
+let meter = null; if (ask.has('mesure')) { const e = document.createElement('div'); e.id = 'meter'; e.style.cssText = 'position:fixed;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9;font:500 13px/1.3 Kanit,sans-serif;color:#fff;background:rgba(3,24,40,.62);padding:4px 10px;border-radius:9px;pointer-events:none;white-space:pre'; root.append(e); let n = 0, sum = 0, worst = 0; meter = ms => { n++; sum += ms; worst = Math.max(worst, ms); if (n < 60) return; e.textContent = `${(1000 * n / sum).toFixed(0)} images/s · pire ${worst.toFixed(0)} ms · ${R.view.join(' × ')} sur ${R.size.join(' × ')}` + (speed ? ` · ${(speed.a + speed.b * area / 1e6).toFixed(1)} ms` : ''); n = sum = worst = 0; }; }
 
 // ---- score, tricks, messages
 // the page is only touched when something to read has changed, and the figures ten times a second: redrawing text on every picture costs the phone more than it shows
@@ -92,7 +101,7 @@ let trickT = 0; const hud = {
   },
 };
 function showBest() { $('best').textContent = best ? 'Record : ' + nf.format(best) : ''; }
-function start() { audio.unlock(); game.input.steer = game.input.lift = 0; game.input.hold = false; ptr = null; game.start(); shownScore = -1; root.classList.remove('hint'); hint = ''; $('trick').className = ''; root.classList.remove('air'); screen_('ride'); }
+function start() { if (area < box * .58 || area > box * .96 && box < top() * .97) resize(true); audio.unlock(); game.input.steer = game.input.lift = 0; game.input.hold = false; ptr = null; game.start(); shownScore = -1; root.classList.remove('hint'); hint = ''; $('trick').className = ''; root.classList.remove('air'); screen_('ride'); }
 function pause(v) { if (root.dataset.screen !== 'ride' && root.dataset.screen !== 'pause') return; paused = v; screen_(v ? 'pause' : 'ride'); audio.hush(v); }
 
 // ---- one thumb anywhere on the screen
@@ -109,6 +118,6 @@ const showSound = off => { root.dataset.sound = off ? 'off' : 'on'; for (const b
 function toggleSound() { const off = root.dataset.sound !== 'off'; audio.unlock(); audio.mute(off); store.set('muet', off); showSound(off); }
 if (store.get('muet', false)) { audio.mute(true); showSound(true); }
 $('go').onclick = start; $('again').onclick = start; $('resume').onclick = () => pause(false); $('quit').onclick = () => { paused = false; audio.hush(false); game.menu(); showBest(); screen_('title'); }; $('home').onclick = () => { game.menu(); showBest(); screen_('title'); }; $('pause').onclick = () => pause(true); for (const b of document.querySelectorAll('.snd')) b.onclick = toggleSound;
-addEventListener('resize', () => { resize(); setTimeout(resize, 250); }); addEventListener('orientationchange', () => setTimeout(resize, 300)); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(true); audio.hush(true); } else if (!paused) audio.hush(false); last = performance.now(); warm = 0; win = []; });
+addEventListener('resize', () => { resize(true); setTimeout(() => resize(), 250); }); addEventListener('orientationchange', () => setTimeout(() => resize(), 300)); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(true); audio.hush(true); } else if (!paused) audio.hush(false); last = performance.now(); warm = 0; win = []; });
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (performance.now() > 20000) return location.reload(); cancelAnimationFrame(raf); screen_('load'); fail('L’image s’est coupée. Recharge la page pour reprendre.'); });
 boot();
