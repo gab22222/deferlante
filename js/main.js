@@ -15,7 +15,7 @@ const stamp = k => performance.mark?.(k), progress = v => { $('bar').style.width
 
 async function boot() {
   try {
-    const img = new Image(), body = fetch('assets/surfer.json?v=15'), rest = ms => new Promise(r => setTimeout(r, ms)); body.catch(() => { }); img.src = 'assets/sky.webp?v=15'; const seen = img.decode(); seen.catch(() => { }); progress(.08); await rest(20);
+    const img = new Image(), body = fetch('assets/surfer.json?v=16'), rest = ms => new Promise(r => setTimeout(r, ms)); body.catch(() => { }); img.src = 'assets/sky.webp?v=16'; const seen = img.decode(); seen.catch(() => { }); progress(.08); await rest(20);
     R = createRenderer(canvas, null, { quality: touch ? .85 : 1 }); if (!R) return fail("Ce navigateur ne sait pas afficher la 3D (WebGL 2). Sur iPhone, il faut iOS 15 ou plus récent.");
     // while the graphics chip prepares its programs, the rest is read and worked out
     const coming = loadSurfer(R.gl, body), spray = createSpray(R.gl), trail = createTrail(R.gl); coming.catch(() => { }); progress(.2); await rest(0); stamp('programmes'); R.ripples(); progress(.35); stamp('rides'); await seen; const surfer = await coming;
@@ -46,21 +46,21 @@ function gauge() {
     const go = performance.now(); area = box = big; resize(); run(1); while (performance.now() - go < 900 && performance.now() - go < 60 * run(3)) ;
     // a ride, with its spray, costs nearly twice as much as the title screen; a third of the time is left free, or the phone heats up and slows down
     const t2 = at(big, 4), t1 = at(small, 4), b = Math.max((t2 - t1) / (big - small), 1e-9), a = Math.max(t1 - b * small, .1); speed = { a: a * 1.9, b: b * 1.75e6 }; const was = store.get('pixels', 0), fits = ms => (ms - speed.a) / speed.b * 1e6;
-    area = Math.min(all, Math.max(.5e6, was > 0 ? Math.min(was, Math.max(fits(12.5), was * .75)) : fits(10.5))); if (t1 > 9) game.load = .65;
+    area = Math.min(all, Math.max(.75e6, was > 0 ? Math.min(was, Math.max(fits(12.5), was * .75)) : fits(11.5))); if (t1 > 9) game.load = .65;
   } catch { area = Math.min(all, 1.2e6); }
   game.menu(); resize(true);
 }
 // while playing: pictures that arrive late make the scene a little smaller, a long smooth stretch makes it sharper again.
 // The speed measured at the start can be too harsh (a phone busy elsewhere): the real limit is looked for little by little, once, then a margin is kept under it
-let warm = 0, calm = 0, win = [], tried = null, held = false, found = store.get('plafond', 0) > 0, cap = (store.get('plafond', 0) || 1e9) * 1.1, late = 0;
+const LEAST = .6e6; let warm = 0, calm = 0, win = [], tried = null, held = false, stuck = 0, fails = 0, found = store.get('plafond', 0) > 0, cap = (store.get('plafond', 0) || 1e9) * 1.1, late = 0;
 function adapt(ms) {
   if (++warm < 8 || ms > 250) return; win.push(ms); if (win.length < 24) return; const o = win.slice().sort((a, b) => a - b), mid = o[12], base = held ? 33.4 : 16.7; late = win.filter(v => v > base * 1.45).length / 24; win = [];
-  const set = a => { area = Math.max(.42e6, Math.min(top(), a)); warm = 0; calm = 0; resize(); };
+  const set = a => { area = Math.max(LEAST, Math.min(top(), a)); warm = 0; calm = 0; resize(); };
   if (tried) {                                                 // did the last change help?
-    const t = tried; tried = null; if (t.up) { if (late > .10) { found = true; cap = t.area * .92; store.set('plafond', Math.round(cap)); set(cap); return; } }
+    const t = tried; tried = null; if (t.up) { if (late > .10) { if (++fails < 2) return set(t.area); fails = 0; found = true; cap = t.area * .92; store.set('plafond', Math.round(cap)); set(cap); return; } }      // once can be a hiccup of the phone, twice is its limit
     else if (Math.abs(mid - 33.3) < 1.6 && Math.abs(t.mid - 33.3) < 1.6) { if (++t.n > 2) { held = true; game.load = t.load; set(t.from); return; } tried = t; }       // fewer pixels and still 30 pictures a second: the phone holds that pace itself (low power mode)
   }
-  if (late > .14) { if (area <= .43e6) return; const t = tried || { from: area, mid, load: game.load, n: 0 }; tried = t; if (area < .8e6) game.load = .7; set(area * (late > .4 ? .76 : .88)); }
+  if (late > .14) { if (area <= LEAST * 1.01) { if (Math.abs(mid - 33.3) < 1.6 && ++stuck > 4) held = true; return; } const t = tried || { from: area, mid, load: game.load, n: 0 }; tried = t; if (area < .8e6) game.load = .7; set(area * (late > .4 ? .76 : .88)); }
   else if (late < .05 && ++calm === 8) store.set('pixels', Math.round(area)); else if (late < .05 && calm >= 6 && area < Math.min(top(), box, cap) * .985) { const now = speed ? speed.a + speed.b * area * 1e-6 : 8, fit = speed ? (11.5 - speed.a) / (speed.b * area * 1e-6) : 2, room = Math.min(now < 9 ? 1.12 : 1.08, fit > .55 && (!found || calm >= 14) ? Math.max(fit, 1.08) : fit); if (room > 1.02) { tried = { area, up: 1 }; set(Math.min(area * room, box, cap)); } }
 }
 function frame(dt) { game.step(dt); const f = game.frame(); game.vel(f.cam ? game.cam.vel : [0, 0, 0]); R.frame({ ...f, dt }); }
