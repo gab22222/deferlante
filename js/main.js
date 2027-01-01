@@ -15,7 +15,7 @@ const stamp = k => performance.mark?.(k), progress = v => { $('bar').style.width
 
 async function boot() {
   try {
-    const img = new Image(), body = fetch('assets/surfer.json?v=14'), rest = ms => new Promise(r => setTimeout(r, ms)); body.catch(() => { }); img.src = 'assets/sky.webp?v=14'; const seen = img.decode(); seen.catch(() => { }); progress(.08); await rest(20);
+    const img = new Image(), body = fetch('assets/surfer.json?v=15'), rest = ms => new Promise(r => setTimeout(r, ms)); body.catch(() => { }); img.src = 'assets/sky.webp?v=15'; const seen = img.decode(); seen.catch(() => { }); progress(.08); await rest(20);
     R = createRenderer(canvas, null, { quality: touch ? .85 : 1 }); if (!R) return fail("Ce navigateur ne sait pas afficher la 3D (WebGL 2). Sur iPhone, il faut iOS 15 ou plus récent.");
     // while the graphics chip prepares its programs, the rest is read and worked out
     const coming = loadSurfer(R.gl, body), spray = createSpray(R.gl), trail = createTrail(R.gl); coming.catch(() => { }); progress(.2); await rest(0); stamp('programmes'); R.ripples(); progress(.35); stamp('rides'); await seen; const surfer = await coming;
@@ -51,17 +51,17 @@ function gauge() {
   game.menu(); resize(true);
 }
 // while playing: pictures that arrive late make the scene a little smaller, a long smooth stretch makes it sharper again.
-// The speed measured at the start can be too harsh (a phone busy elsewhere): after a long calm, the limit it gives is passed little by little
-let warm = 0, calm = 0, win = [], tried = null, held = false, cap = store.get('plafond', 1e9) * 1.15, late = 0;
+// The speed measured at the start can be too harsh (a phone busy elsewhere): the real limit is looked for little by little, once, then a margin is kept under it
+let warm = 0, calm = 0, win = [], tried = null, held = false, found = store.get('plafond', 0) > 0, cap = (store.get('plafond', 0) || 1e9) * 1.1, late = 0;
 function adapt(ms) {
   if (++warm < 8 || ms > 250) return; win.push(ms); if (win.length < 24) return; const o = win.slice().sort((a, b) => a - b), mid = o[12], base = held ? 33.4 : 16.7; late = win.filter(v => v > base * 1.45).length / 24; win = [];
   const set = a => { area = Math.max(.42e6, Math.min(top(), a)); warm = 0; calm = 0; resize(); };
   if (tried) {                                                 // did the last change help?
-    const t = tried; tried = null; if (t.up) { if (late > .10) { cap = t.area; store.set('plafond', Math.round(cap)); set(t.area * .97); return; } }
+    const t = tried; tried = null; if (t.up) { if (late > .10) { found = true; cap = t.area * .92; store.set('plafond', Math.round(cap)); set(cap); return; } }
     else if (Math.abs(mid - 33.3) < 1.6 && Math.abs(t.mid - 33.3) < 1.6) { if (++t.n > 2) { held = true; game.load = t.load; set(t.from); return; } tried = t; }       // fewer pixels and still 30 pictures a second: the phone holds that pace itself (low power mode)
   }
   if (late > .14) { if (area <= .43e6) return; const t = tried || { from: area, mid, load: game.load, n: 0 }; tried = t; if (area < .8e6) game.load = .7; set(area * (late > .4 ? .76 : .88)); }
-  else if (late < .05 && ++calm === 8) store.set('pixels', Math.round(area)); else if (late < .05 && calm >= 6 && area < Math.min(top(), box, cap) * .985) { const now = speed ? speed.a + speed.b * area * 1e-6 : 8, fit = speed ? (11.5 - speed.a) / (speed.b * area * 1e-6) : 2, room = Math.min(now < 9 ? 1.12 : 1.05, calm >= 14 && fit > .55 ? Math.max(fit, 1.05) : fit); if (room > 1.02) { tried = { area, up: 1 }; set(Math.min(area * room, box, cap)); } }
+  else if (late < .05 && ++calm === 8) store.set('pixels', Math.round(area)); else if (late < .05 && calm >= 6 && area < Math.min(top(), box, cap) * .985) { const now = speed ? speed.a + speed.b * area * 1e-6 : 8, fit = speed ? (11.5 - speed.a) / (speed.b * area * 1e-6) : 2, room = Math.min(now < 9 ? 1.12 : 1.08, fit > .55 && (!found || calm >= 14) ? Math.max(fit, 1.08) : fit); if (room > 1.02) { tried = { area, up: 1 }; set(Math.min(area * room, box, cap)); } }
 }
 function frame(dt) { game.step(dt); const f = game.frame(); game.vel(f.cam ? game.cam.vel : [0, 0, 0]); R.frame({ ...f, dt }); }
 // time moves by whole beats of the screen, so that a clock that trembles does not make the picture tremble
